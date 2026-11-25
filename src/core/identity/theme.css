@@ -1,0 +1,204 @@
+/* ==========================================================================
+   Carbon Core Identity System
+   Smoked Obsidian Glass + Iridescent Chrome (White / Sapphire Ice / Amber-Gold)
+   Derived directly from Carbon Liquid-Crystal Emblem
+   ========================================================================== */
+
+:root {
+  --carbon-void: #050608;
+  --carbon-surface: #080a0f;
+  --carbon-card: rgba(13, 16, 23, 0.92);
+  --carbon-card-hover: rgba(19, 24, 34, 0.96);
+
+  --carbon-chrome: #f8fafc;
+  --carbon-ice: #bfdbfe;
+  --carbon-sapphire: #60a5fa;
+  --carbon-amber: #ffd28a;
+
+  /* Compatibility tokens mapped cleanly to the new identity */
+  --carbon-cyan: #93c5fd;
+  --carbon-fresnel-edge: rgba(147, 197, 253, 0.16);
+  --carbon-hairline: rgba(255, 255, 255, 0.085);
+
+  --carbon-text: #f1f5f9;
+  --carbon-muted: #8a96aa;
+
+  --carbon-radius-shell: 10px;
+  --carbon-radius-card: 11px;
+  --carbon-radius-pill: 9px;
+  --carbon-font: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --carbon-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: var(--carbon-surface);
+  color: var(--carbon-text);
+  font-family: var(--carbon-font);
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Smoked Obsidian Glass Shell (inset chromatic hairline, never clipped at outer pixel edge) */
+.carbon-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 18% 0%, rgba(255, 210, 138, 0.045), transparent 52%),
+    radial-gradient(ellipse at 82% 0%, rgba(96, 165, 250, 0.055), transparent 52%),
+    var(--carbon-surface);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.065),
+    inset 0 1px 0 rgba(219, 234, 254, 0.14);
+}
+
+/* Subtle top prismatic liquid-crystal glint */
+.carbon-shell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 210, 138, 0.42) 26%,
+    rgba(255, 255, 255, 0.68) 50%,
+    rgba(96, 165, 250, 0.48) 74%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Shared Glass Icon Button */
+.carbon-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--carbon-radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--carbon-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  flex-shrink: 0;
+}
+
+.carbon-icon-btn:hover {
+  color: var(--carbon-chrome);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(147, 197, 253, 0.24);
+}
+
+.carbon-icon-btn:active {
+  transform: scale(0.94);
+}
+
+/* Shared Scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(191, 219, 254, 0.18);
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 210, 138, 0.38);
+}
+
+/* Shared Rich Media Cards */
+.media-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.media-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 290px;
+  border-radius: 10px;
+  border: 1px solid rgba(147, 197, 253, 0.24);
+  object-fit: contain;
+  background: rgba(5, 6, 8, 0.92);
+  cursor: zoom-in;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+.video-preview {
+  width: 100%;
+  max-height: 260px;
+  border-radius: 10px;
+  border: 1px solid rgba(147, 197, 253, 0.24);
+  background: #000;
+  outline: none;
+}
+
+.audio-preview {
+  width: 100%;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.file-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: rgba(147, 197, 253, 0.07);
+  border: 1px solid rgba(147, 197, 253, 0.22);
+  color: var(--carbon-chrome);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  transition: all 0.18s ease;
+}
+
+.file-card:hover {
+  background: rgba(147, 197, 253, 0.14);
+  border-color: rgba(255, 210, 138, 0.48);
+}
+
+.file-card span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-code {
+  font-family: var(--carbon-mono);
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(147, 197, 253, 0.16);
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: var(--carbon-ice);
+}

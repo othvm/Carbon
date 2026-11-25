@@ -1,0 +1,36 @@
+{
+  "name": "carbon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Project Carbon — The Autonomous Personal AI Operating System",
+  "bin": {
+    "carbon": "./src/interfaces/cli/bin.ts"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "cli": "tsx src/interfaces/cli/bin.ts",
+    "build": "tsc"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.1",
+    "@fastify/websocket": "^11.0.1",
+    "bidi-shaper": "^0.1.2",
+    "dotenv": "^16.4.7",
+    "fastify": "^5.2.0",
+    "grammy": "^1.34.0",
+    "playwright": "^1.49.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Carbon — Floating Bar</title>
+  <link rel="stylesheet" href="/core/theme.css">
+  <link rel="stylesheet" href="/bar/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="hud-container carbon-shell" id="hudContainer">
+    <!-- Minimalist Floating Command Bar -->
+    <div class="command-bar" id="commandBar">
+      <div class="drag-emblem pywebview-drag-region" title="Drag to move">
+        <canvas id="barOrbCanvas" class="bar-orb-canvas" width="24" height="24"></canvas>
+      </div>
+
+      <input
+        type="text"
+        id="promptInput"
+        class="prompt-input"
+        dir="auto"
+        placeholder="Ask anything..."
+        autofocus
+        autocomplete="off"
+      />
+
+      <div class="action-buttons">
+        <!-- Switch to Pure Floating Voice Orb -->
+        <button id="btnVoice" class="btn-icon" title="Voice Orb (Win+Alt+C)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+            <line x1="4" y1="10" x2="4" y2="14"></line>
+            <line x1="8" y1="7" x2="8" y2="17"></line>
+            <line x1="12" y1="4" x2="12" y2="20"></line>
+            <line x1="16" y1="7" x2="16" y2="17"></line>
+            <line x1="20" y1="10" x2="20" y2="14"></line>
+          </svg>
+        </button>
+
+        <!-- Open Terminal CLI & Hide Bar -->
+        <button id="btnCli" class="btn-icon" title="Open CLI Terminal">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+            <polyline points="8 10 11 13 8 16"></polyline>
+            <line x1="13" y1="16" x2="17" y2="16"></line>
+          </svg>
+        </button>
+
+        <!-- Send Submit Button -->
+        <button id="btnSend" class="btn-icon btn-submit" title="Send">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="19" x2="12" y2="5"></line>
+            <polyline points="6 11 12 5 18 11"></polyline>
+          </svg>
+        </button>
+
+        <!-- Hide Overlay -->
+        <button id="btnHide" class="btn-icon btn-close" title="Hide (Esc)">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="17" y1="7" x2="7" y2="17"></line>
+            <line x1="7" y1="7" x2="17" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Expandable Chat Area -->
+    <div class="chat-expanded-pane" id="chatPane">
+      <div class="status-indicator" id="statusIndicator">
+        <span class="spinner" id="spinner"></span>
+        <span id="statusText">Thinking...</span>
+      </div>
+      <div class="messages-list" id="messagesList"></div>
+    </div>
+  </div>
+
+  <script src="/core/orb-engine.js"></script>
+  <script src="/bar/app.js"></script>
+</body>
+</html>

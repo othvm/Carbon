@@ -1,0 +1,207 @@
+/* Carbon Floating Command Bar — Smoked Obsidian & Iridescent Chrome */
+
+.hud-container {
+  font-family: 'Inter', 'Cairo', var(--carbon-font);
+}
+
+.command-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 12px;
+  gap: 10px;
+  height: 58px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 3;
+}
+
+/* Minimal, calm Liquid-Crystal drag emblem with whisper-subtle hover response */
+.drag-emblem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  cursor: grab;
+  flex-shrink: 0;
+  opacity: 0.88;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.drag-emblem:hover {
+  opacity: 1;
+  transform: scale(1.05);
+}
+
+.drag-emblem:active {
+  cursor: grabbing;
+  transform: scale(0.97);
+}
+
+.bar-orb-canvas {
+  width: 24px;
+  height: 24px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.prompt-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--carbon-text);
+  font-size: 0.95rem;
+  font-weight: 500;
+  padding: 6px 2px;
+  min-width: 0;
+}
+
+.prompt-input::placeholder {
+  color: var(--carbon-muted);
+  font-weight: 400;
+}
+
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.btn-icon {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--carbon-muted);
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.btn-icon:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--carbon-chrome);
+  border-color: rgba(147, 197, 253, 0.24);
+}
+
+.btn-submit {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f8fafc 0%, #bfdbfe 58%, #ffd28a 100%);
+  color: #050608;
+  border: none;
+  box-shadow: 0 0 12px rgba(191, 219, 254, 0.22);
+}
+
+.btn-submit:hover {
+  background: linear-gradient(135deg, #ffffff 0%, #dbeafe 55%, #fde68a 100%);
+  color: #030406;
+  box-shadow: 0 0 16px rgba(255, 210, 138, 0.35);
+}
+
+.btn-close:hover {
+  background: rgba(255, 90, 90, 0.14);
+  color: #fca5a5;
+  border-color: rgba(255, 90, 90, 0.35);
+}
+
+.chat-expanded-pane {
+  display: none;
+  flex: 1;
+  padding: 12px 15px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  overflow-y: auto;
+  background: rgba(5, 6, 9, 0.55);
+}
+
+.hud-container.expanded .chat-expanded-pane {
+  display: block;
+}
+
+.status-indicator {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--carbon-ice);
+  font-size: 0.82rem;
+  margin-bottom: 10px;
+}
+
+.status-indicator.active {
+  display: flex;
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(191, 219, 254, 0.2);
+  border-top-color: var(--carbon-amber);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.messages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.msg {
+  padding: 10px 14px;
+  border-radius: var(--carbon-radius-card);
+  font-size: 0.91rem;
+  line-height: 1.55;
+  max-width: 90%;
+  word-break: break-word;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.msg-user {
+  align-self: flex-end;
+  background: rgba(147, 197, 253, 0.1);
+  border: 1px solid rgba(147, 197, 253, 0.24);
+  color: var(--carbon-chrome);
+}
+
+.msg-carbon {
+  align-self: flex-start;
+  background: var(--carbon-card);
+  border: 1px solid var(--carbon-hairline);
+  color: var(--carbon-text);
+}
+
+.msg-tool {
+  font-family: var(--carbon-mono);
+  font-size: 0.76rem;
+  background: rgba(255, 210, 138, 0.08);
+  border: 1px dashed rgba(255, 210, 138, 0.28);
+  color: var(--carbon-amber);
+  padding: 5px 10px;
+  border-radius: 8px;
+  align-self: center;
+}
+
+.file-card-name {
+  font-family: var(--carbon-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-card-badge {
+  color: var(--carbon-amber);
+  font-weight: 700;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
