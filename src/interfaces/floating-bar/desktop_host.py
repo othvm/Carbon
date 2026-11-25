@@ -17,7 +17,17 @@ from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from siri_wave_window import SiriWaveOverlay
 
-HUB_PORT = os.environ.get("CARBON_PORT") or os.environ.get("PORT") or "4141"
+def _hub_port():
+    """Same rule as core/config/hub.ts: any unusable PORT value falls back to 4141."""
+    raw = (os.environ.get("CARBON_PORT") or os.environ.get("PORT") or "").strip()
+    try:
+        port = int(raw)
+    except ValueError:
+        return "4141"
+    return str(port) if 0 < port < 65536 else "4141"
+
+
+HUB_PORT = _hub_port()
 BASE_URL = os.environ.get("CARBON_HUB_URL", f"http://127.0.0.1:{HUB_PORT}")
 
 
