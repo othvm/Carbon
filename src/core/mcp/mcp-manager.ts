@@ -4,6 +4,7 @@ import type { McpServerConfig, McpTool } from './mcp-types.js';
 import { McpClient } from './mcp-client.js';
 import { SkillRegistry } from '../skills-engine/skill-registry.js';
 import type { ToolDefinition } from '../llm/types.js';
+import { ensureDir, storagePath, writeFileAtomic } from '../config/paths.js';
 
 export class McpManager {
   private static instance: McpManager;
@@ -13,10 +14,8 @@ export class McpManager {
   private serverTools = new Map<string, McpTool[]>();
 
   private constructor() {
-    const storageDir = path.resolve(process.cwd(), 'storage');
-    this.configPath = path.join(storageDir, 'mcp_servers.json');
-    this.customServersDir = path.join(storageDir, 'mcp-servers');
-    fs.mkdirSync(this.customServersDir, { recursive: true });
+    this.configPath = storagePath('mcp_servers.json');
+    this.customServersDir = ensureDir(storagePath('mcp-servers'));
     this.ensureConfigFile();
   }
 
@@ -36,14 +35,15 @@ export class McpManager {
   private readConfigs(): McpServerConfig[] {
     try {
       const parsed = JSON.parse(fs.readFileSync(this.configPath, 'utf-8')) as { servers?: McpServerConfig[] };
-      return parsed.servers || [];
-    } catch {
+      return Array.isArray(parsed.servers) ? parsed.servers : [];
+    } catch (err: any) {
+      console.error(`[McpManager] Could not read ${this.configPath}: ${err.message}`);
       return [];
     }
   }
 
   private writeConfigs(servers: McpServerConfig[]): void {
-    fs.writeFileSync(this.configPath, JSON.stringify({ servers }, null, 2), 'utf-8');
+    writeFileAtomic(this.configPath, JSON.stringify({ servers }, null, 2), 0o600);
   }
 
   public async connectServer(config: McpServerConfig): Promise<{ connected: boolean; tools: McpTool[]; error?: string }> {

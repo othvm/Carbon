@@ -1,34 +1,38 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export class WakeWordManager {
   private static child: ChildProcess | null = null;
 
   private static resolvePython(): string {
-    const preferredW =
-      process.env.PYTHONW_PATH ||
-      'C:\\Users\\othman\\AppData\\Local\\Programs\\Python\\Python313\\pythonw.exe';
-    if (fs.existsSync(preferredW)) return preferredW;
-    const preferred =
-      process.env.PYTHON_PATH ||
-      'C:\\Users\\othman\\AppData\\Local\\Programs\\Python\\Python313\\python.exe';
-    return fs.existsSync(preferred) ? preferred : 'pythonw';
+    const candidates = [
+      process.env.PYTHONW_PATH,
+      process.env.PYTHON_PATH,
+      process.platform === 'win32'
+        ? `${process.env.LOCALAPPDATA || ''}\\Programs\\Python\\Python313\\pythonw.exe`
+        : undefined,
+      'pythonw',
+    ].filter((c): c is string => Boolean(c));
+    for (const candidate of candidates) {
+      if (candidate.includes('\\') || candidate.includes('/')) {
+        if (fs.existsSync(candidate)) return candidate;
+      } else {
+        return candidate;
+      }
+    }
+    return 'pythonw';
   }
 
   public static start(): void {
     if (this.child && !this.child.killed) return;
-    const scriptPath = path.resolve(
-      process.cwd(),
-      'src',
-      'interfaces',
-      'voice-hud',
-      'wake_worker.py'
-    );
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const scriptPath = path.join(here, 'wake_worker.py');
     if (!fs.existsSync(scriptPath)) return;
 
     const proc = spawn(this.resolvePython(), [scriptPath], {
-      cwd: process.cwd(),
+      cwd: here,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });

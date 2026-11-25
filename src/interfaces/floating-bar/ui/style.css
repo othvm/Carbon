@@ -205,3 +205,29 @@
   font-size: 0.75rem;
   flex-shrink: 0;
 }
+
+.approval-meta {
+  color: var(--carbon-muted);
+  font-family: var(--carbon-mono);
+  font-size: 0.76rem;
+}
+
+.approval-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.approval-actions button {
+  background: rgba(147, 197, 253, 0.12);
+  border: 1px solid rgba(147, 197, 253, 0.32);
+  color: var(--carbon-chrome);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.approval-actions button:hover {
+  background: rgba(147, 197, 253, 0.24);
+}

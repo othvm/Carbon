@@ -4,6 +4,7 @@ import { SkillRegistry } from '../skills-engine/skill-registry.js';
 import { SkillLoader } from '../skills-engine/skill-loader.js';
 import { MEMORY_TOOLS } from '../memory/memory-tools.js';
 import { PermissionGatekeeper } from '../security/permissions.js';
+import { negotiateProtocolVersion } from './mcp-client.js';
 
 /**
  * Universal Bidirectional MCP Server (JSON-RPC 2.0 over stdio or HTTP POST /mcp)
@@ -70,9 +71,19 @@ export class CarbonMcpServer {
   }
 
   private async executeTool(name: string, args: Record<string, any>): Promise<any> {
-    const security = this.gatekeeper.evaluateWithRules(name, args);
-    if (security.decision !== 'allow') {
-      throw new Error(security.reason || `Blocked by security policy (${security.decision})`);
+    const security = this.gatekeeper.evaluate(name, args, {
+      origin: 'agent',
+      // A stdio MCP client cannot answer an approval prompt; report instead of
+      // leaving an orphaned question in the Hub.
+      suppressApproval: true,
+    });
+    if (security.decision === 'deny') {
+      throw new Error(security.reason || 'Blocked by security policy');
+    }
+    if (security.decision === 'ask') {
+      throw new Error(
+        `${security.reason} Approve it from Carbon Hub (Security panel) or raise the security level, then call the tool again.`
+      );
     }
 
     return await this.registry.executeTool(name, args);
@@ -90,7 +101,7 @@ export class CarbonMcpServer {
         jsonrpc: '2.0',
         id,
         result: {
-          protocolVersion: '2024-11-05',
+          protocolVersion: negotiateProtocolVersion(req.params?.protocolVersion),
           capabilities: { tools: {} },
           serverInfo: { name: 'carbon-mcp-server', version: '1.0.0' },
         },

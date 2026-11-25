@@ -5,13 +5,19 @@
   "type": "module",
   "description": "Project Carbon — The Autonomous Personal AI Operating System",
   "bin": {
-    "carbon": "./src/interfaces/cli/bin.ts"
+    "carbon": "./dist/interfaces/cli/bin.js"
+  },
+  "engines": {
+    "node": ">=23.4.0"
   },
   "scripts": {
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "cli": "tsx src/interfaces/cli/bin.ts",
-    "build": "tsc"
+    "build": "tsc && node scripts/copy-assets.mjs",
+    "typecheck": "tsc --noEmit",
+    "start:prod": "node dist/index.js",
+    "cli:prod": "node dist/interfaces/cli/bin.js"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

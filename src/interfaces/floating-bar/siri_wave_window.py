@@ -18,6 +18,46 @@ import numpy as np
 
 HUB_PORT = os.environ.get("CARBON_PORT") or os.environ.get("PORT") or "4141"
 HUB_URL = os.environ.get("CARBON_HUB_URL", f"http://127.0.0.1:{HUB_PORT}")
+
+
+def _hub_token():
+    """Local Hub API token written by the daemon (storage/hub.token)."""
+    try:
+        here = os.path.abspath(__file__)
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(here))))
+        with open(os.path.join(root, "storage", "hub.token"), "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except Exception:
+        return ""
+
+
+HUB_TOKEN = _hub_token()
+
+
+def hub_headers(extra=None):
+    headers = dict(extra or {})
+    if HUB_TOKEN:
+        headers["X-Carbon-Token"] = HUB_TOKEN
+    return headers
+
+
+def merge_transcript(prefix, new_text):
+    """Join a paused transcript with the continuation without duplicating text.
+
+    Whisper often returns a growing transcript that already contains the prefix,
+    which used to produce commands like "open chrome open chrome".
+    """
+    p = (prefix or "").strip()
+    n = (new_text or "").strip()
+    if not p:
+        return n
+    if not n:
+        return p
+    if n.lower().startswith(p.lower()):
+        return n
+    if p.lower().endswith(n.lower()):
+        return p
+    return f"{p} {n}".strip()
 WAVE_W = 400
 WAVE_H = 116
 SPI_GETWORKAREA = 0x0030
@@ -212,7 +252,7 @@ class SiriWaveOverlay:
                 req = urllib.request.Request(
                     f"{HUB_URL}/api/model/warm",
                     data=b"{}",
-                    headers={"Content-Type": "application/json"},
+                    headers=hub_headers({"Content-Type": "application/json"}),
                     method="POST",
                 )
                 urllib.request.urlopen(req, timeout=1.5).close()
@@ -462,7 +502,7 @@ class SiriWaveOverlay:
             stt_req = urllib.request.Request(
                 f"{HUB_URL}/api/voice/stt",
                 data=wav_bytes,
-                headers={"Content-Type": "audio/wav"},
+                headers=hub_headers({"Content-Type": "audio/wav"}),
                 method="POST",
             )
             with urllib.request.urlopen(stt_req, timeout=12) as resp:
@@ -471,7 +511,7 @@ class SiriWaveOverlay:
             if epoch != self._turn_epoch or not self._visible:
                 # Save partial thought if user interrupted while still finishing a sentence
                 if raw_text:
-                    self._pending_prefix = f"{self._pending_prefix} {raw_text}".strip()
+                    self._pending_prefix = merge_transcript(self._pending_prefix, raw_text)
                     self._pending_time = time.time()
                 return
 
@@ -481,17 +521,19 @@ class SiriWaveOverlay:
 
             # Merge any recent mid-pause continuation cleanly so Carbon answers the full thought
             if self._pending_prefix and (time.time() - self._pending_time) < 4.0:
-                text = f"{self._pending_prefix} {raw_text}".strip()
+                text = merge_transcript(self._pending_prefix, raw_text)
             else:
                 text = raw_text
-            self._pending_prefix = text
+            # Consume the prefix now; keeping the full sentence here re-ran it
+            # when the streaming request failed before reaching voice_done.
+            self._pending_prefix = ""
             self._pending_time = time.time()
 
             # 2. NDJSON Streaming Voice Hub (0ms reflex + speak-first streaming)
             chat_req = urllib.request.Request(
                 f"{HUB_URL}/api/voice/stream",
                 data=json.dumps({"prompt": text}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers=hub_headers({"Content-Type": "application/json"}),
                 method="POST",
             )
             with urllib.request.urlopen(chat_req, timeout=45) as resp:

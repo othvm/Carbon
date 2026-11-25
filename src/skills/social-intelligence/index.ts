@@ -1,7 +1,7 @@
-import * as fs from 'node:fs';
 import type { Skill, SkillToolHandler } from '../../core/skills-engine/skill-types.js';
 import type { ToolDefinition } from '../../core/llm/types.js';
 import { CognitiveEngine } from '../../core/memory/cognitive-engine.js';
+import { WorkspaceManager } from '../../core/runtime/workspace-manager.js';
 
 const analyzeTool: ToolDefinition = {
   type: 'function',
@@ -13,7 +13,8 @@ const analyzeTool: ToolDefinition = {
       properties: {
         source_content: {
           type: 'string',
-          description: 'Direct transcript text or absolute file path to exported conversation.',
+          description:
+            'Direct transcript text, or a path inside workspace/ (scratch or artifacts) to an exported conversation. Files elsewhere on the disk are refused.',
         },
         contact_name: {
           type: 'string',
@@ -37,10 +38,17 @@ const handler: SkillToolHandler = async (toolName, args) => {
   if (toolName !== 'social_analyze_communication') throw new Error(`Unknown tool: ${toolName}`);
 
   const engine = CognitiveEngine.getInstance();
-  let content = args.source_content;
+  let content = String(args.source_content || '');
 
-  if (fs.existsSync(content)) {
-    content = fs.readFileSync(content, 'utf-8');
+  // Only Carbon's own workspace is readable. This tool used to read any path on
+  // disk (documents, browser profiles, key files) just because it existed.
+  const looksLikePath =
+    !content.includes('\n') &&
+    content.trim().length < 512 &&
+    /^([a-zA-Z]:[\\/]|\\\\)[^<>|"?*]+\.[a-z0-9]{1,6}$/i.test(content.trim());
+  if (looksLikePath) {
+    const read = WorkspaceManager.getInstance().readWorkspaceTextFile(content.trim());
+    content = read.content;
   }
 
   const lines = content.split('\n').filter((l: string) => l.trim().length > 0);

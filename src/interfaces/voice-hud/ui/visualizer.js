@@ -202,7 +202,12 @@ async function ensureMicReady() {
 
     scriptNode = audioCtx.createScriptProcessor(2048, 1, 1);
     source.connect(scriptNode);
-    scriptNode.connect(audioCtx.destination);
+    // ScriptProcessor must be connected to run, but routing the live mic to the
+    // speakers causes feedback; a zero-gain sink keeps processing silent.
+    const silentSink = audioCtx.createGain();
+    silentSink.gain.value = 0;
+    scriptNode.connect(silentSink);
+    silentSink.connect(audioCtx.destination);
 
     scriptNode.onaudioprocess = (e) => {
       if (!isRecording) return;
@@ -356,6 +361,10 @@ document.addEventListener('keydown', (e) => {
     window.pywebview.api.hide();
   } else if (e.code === 'Space' && !isProcessing) {
     e.preventDefault();
+    if (!micArmed) {
+      armMicrophone();
+      return;
+    }
     if (isSpeaking) {
       audioQueue = [];
       if (currentAudioPlayer) {
@@ -373,10 +382,30 @@ document.addEventListener('keydown', (e) => {
 });
 
 connectWs();
-ensureMicReady().then((ok) => {
-  if (ok) {
-    setTimeout(() => {
-      if (!isRecording && !isProcessing && !isSpeaking) startRecording();
-    }, 140);
-  }
+
+// The microphone is never opened just because this page loaded. One deliberate
+// gesture (tap/click or Space) arms hands-free listening for the session.
+let micArmed = false;
+async function armMicrophone() {
+  if (micArmed) return;
+  const ok = await ensureMicReady();
+  if (!ok) return;
+  micArmed = true;
+  if (!isRecording && !isProcessing && !isSpeaking) startRecording();
+}
+
+document.addEventListener('pointerdown', () => {
+  armMicrophone();
 });
+
+function releaseMicrophone() {
+  try {
+    if (micStream) micStream.getTracks().forEach((track) => track.stop());
+  } catch {}
+  micStream = null;
+  micActive = false;
+  isRecording = false;
+}
+
+window.addEventListener('pagehide', releaseMicrophone);
+window.addEventListener('beforeunload', releaseMicrophone);

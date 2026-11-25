@@ -1,10 +1,12 @@
 import * as http from 'node:http';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import type { Skill } from '../../core/skills-engine/skill-types.js';
 import type { ToolDefinition } from '../../core/llm/types.js';
 import { VaultManager } from '../../core/security/vault.js';
+import { assertGoogleApiUrl } from '../../core/security/url-guard.js';
 
 const ALL_FREE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.modify',
@@ -308,10 +310,14 @@ export const skill: Skill = {
         const { clientId, clientSecret } = getOAuthCredentials();
         if (!clientId || !clientSecret) return { error: 'Missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.' };
         const redirectUri = 'http://127.0.0.1:4199/oauth2callback';
+        // CSRF guard: the callback must echo the state we generated, otherwise a
+        // page could hand Carbon an attacker's authorization code.
+        const oauthState = crypto.randomBytes(16).toString('hex');
         const authUrl =
           `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}` +
           `&redirect_uri=${encodeURIComponent(redirectUri)}` +
           `&response_type=code&access_type=offline&prompt=consent` +
+          `&state=${oauthState}` +
           `&scope=${encodeURIComponent(ALL_FREE_SCOPES)}`;
 
         const srv = http.createServer(async (req, res) => {
@@ -320,6 +326,12 @@ export const skill: Skill = {
             return;
           }
           const u = new URL(req.url, 'http://127.0.0.1:4199');
+          if (u.searchParams.get('state') !== oauthState) {
+            res.statusCode = 400;
+            res.end('Authorization failed: state mismatch.');
+            srv.close();
+            return;
+          }
           const code = u.searchParams.get('code');
           if (!code) {
             res.end('Authorization failed: missing code.');
@@ -588,9 +600,14 @@ export const skill: Skill = {
     }
 
     if (toolName === 'google_api_request') {
-      const url = String(args.url || '');
-      if (!url.startsWith('https://')) return { error: 'Google API URL must start with https://' };
-      return await googleFetch(url, {
+      let url: URL;
+      try {
+        // The OAuth bearer token is injected below, so the host is pinned to Google.
+        url = assertGoogleApiUrl(String(args.url || ''));
+      } catch (err: any) {
+        return { error: err.message, blocked: true };
+      }
+      return await googleFetch(url.toString(), {
         method: String(args.method || 'GET').toUpperCase(),
         body: args.body ? JSON.stringify(args.body) : undefined,
       });

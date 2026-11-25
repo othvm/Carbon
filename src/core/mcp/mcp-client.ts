@@ -1,5 +1,24 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { JsonRpcRequest, JsonRpcResponse, McpTool, McpServerConfig } from './mcp-types.js';
+import { sanitizedChildEnv } from '../security/env.js';
+import { storagePath } from '../config/paths.js';
+
+/** Newest first; the server picks what it supports. */
+export const MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
+export const MCP_PROTOCOL_LATEST = MCP_PROTOCOL_VERSIONS[0];
+
+export function negotiateProtocolVersion(requested?: unknown): string {
+  const value = typeof requested === 'string' ? requested : '';
+  return (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(value) ? value : MCP_PROTOCOL_LATEST;
+}
+
+function initializeParams(): Record<string, any> {
+  return {
+    protocolVersion: MCP_PROTOCOL_LATEST,
+    capabilities: { tools: {} },
+    clientInfo: { name: 'Carbon', version: '1.0.0' },
+  };
+}
 
 export class McpClient {
   private config: McpServerConfig;
@@ -19,11 +38,7 @@ export class McpClient {
 
   public async connect(): Promise<void> {
     if (this.config.transport === 'http' || (!this.config.command && this.config.url)) {
-      await this.sendRequest('initialize', {
-        protocolVersion: '2024-11-05',
-        capabilities: { tools: {} },
-        clientInfo: { name: 'Carbon', version: '1.0.0' },
-      });
+      await this.sendRequest('initialize', initializeParams());
       this.initialized = true;
       return;
     }
@@ -35,7 +50,9 @@ export class McpClient {
     return new Promise((resolve, reject) => {
       try {
         this.process = spawn(this.config.command!, this.config.args || [], {
-          env: { ...process.env, ...(this.config.env || {}) },
+          // Third-party MCP servers must not inherit Carbon's secrets.
+          env: sanitizedChildEnv(this.config.env || {}),
+          cwd: storagePath('mcp-servers'),
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
         });
@@ -54,11 +71,7 @@ export class McpClient {
           this.cleanup();
         });
 
-        this.sendRequest('initialize', {
-          protocolVersion: '2024-11-05',
-          capabilities: { tools: {} },
-          clientInfo: { name: 'Carbon', version: '1.0.0' },
-        })
+        this.sendRequest('initialize', initializeParams())
           .then(() => {
             this.initialized = true;
             // Send MCP initialized notification cleanly (ignore no-id response)

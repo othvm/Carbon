@@ -19,6 +19,27 @@ from siri_wave_window import SiriWaveOverlay
 
 HUB_PORT = os.environ.get("CARBON_PORT") or os.environ.get("PORT") or "4141"
 BASE_URL = os.environ.get("CARBON_HUB_URL", f"http://127.0.0.1:{HUB_PORT}")
+
+
+def _hub_token():
+    """Local Hub API token written by the daemon (storage/hub.token)."""
+    try:
+        here = os.path.abspath(__file__)
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(here))))
+        with open(os.path.join(root, "storage", "hub.token"), "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except Exception:
+        return ""
+
+
+HUB_TOKEN = _hub_token()
+
+
+def hub_headers(extra=None):
+    headers = dict(extra or {})
+    if HUB_TOKEN:
+        headers["X-Carbon-Token"] = HUB_TOKEN
+    return headers
 ICON_PATH = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "core", "identity", "carbon.ico")
 )
@@ -200,7 +221,7 @@ class DesktopApi:
                 req = urllib.request.Request(
                     f"{BASE_URL}/api/overlay/state",
                     data=data,
-                    headers={"Content-Type": "application/json"},
+                    headers=hub_headers({"Content-Type": "application/json"}),
                     method="POST",
                 )
                 urllib.request.urlopen(req, timeout=0.6).close()

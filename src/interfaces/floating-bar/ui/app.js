@@ -21,6 +21,8 @@ let ws = null;
 let currentAssistantMsgEl = null;
 let currentAssistantRawText = '';
 
+const shownApprovalIds = new Set();
+
 function connectWs() {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = `${protocol}//${window.location.host}/ws`;
@@ -41,16 +43,22 @@ function connectWs() {
   };
 }
 
-function escapeHtml(str) {
+function escapeHtml(value) {
+  const str = String(value == null ? '' : value);
   return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeAttr(value) {
+  return escapeHtml(value);
 }
 
 function toServeUrl(rawRef) {
-  const clean = rawRef.trim().replace(/^file:\/\/\//i, '');
+  const clean = String(rawRef || '').trim().replace(/^file:\/\/\//i, '');
   if (clean.startsWith('artifacts/') || clean.startsWith('scratch/')) {
     return { url: '/' + clean, rawPath: '/' + clean };
   }
@@ -63,29 +71,6 @@ function toServeUrl(rawRef) {
   };
 }
 
-function buildMediaHtml(rawRef, label, fromText = false) {
-  const { url, rawPath } = toServeUrl(rawRef);
-  if (fromText && renderedToolUrls.has(url)) {
-    return '';
-  }
-  const safeUrl = escapeHtml(url);
-  const safeRaw = escapeHtml(rawPath);
-  const lower = rawPath.toLowerCase().split('?')[0];
-  const fileName = escapeHtml(label || rawPath.split(/[\\/]/).pop() || 'file');
-
-  if (/\.(png|jpe?g|gif|webp|svg)$/.test(lower)) {
-    return `<img class="media-preview" src="${safeUrl}" alt="${fileName}" title="Click to open full size" onclick="window.openLocalFile('${safeRaw.replace(/\\/g, '\\\\')}')" />`;
-  }
-  if (/\.(mp4|webm|mov)$/.test(lower)) {
-    return `<video class="video-preview" controls src="${safeUrl}"></video>`;
-  }
-  if (/\.(mp3|wav|ogg)$/.test(lower)) {
-    return `<audio class="audio-preview" controls src="${safeUrl}"></audio>`;
-  }
-  const ext = (lower.split('.').pop() || 'FILE').toUpperCase();
-  return `<div class="file-card" onclick="window.openLocalFile('${safeRaw.replace(/\\/g, '\\\\')}')"><span class="file-card-name">📄 ${fileName}</span><span class="file-card-badge">${escapeHtml(ext)} • OPEN</span></div>`;
-}
-
 window.openLocalFile = function (filePath) {
   fetch('/api/open-file', {
     method: 'POST',
@@ -94,7 +79,39 @@ window.openLocalFile = function (filePath) {
   }).catch(() => {});
 };
 
+// Event delegation: file names never reach an inline handler, so a crafted name
+// such as  x');fetch('https://evil')//  is inert text instead of script.
+document.addEventListener('click', (event) => {
+  const target = event.target.closest ? event.target.closest('[data-carbon-file]') : null;
+  if (!target) return;
+  event.preventDefault();
+  window.openLocalFile(target.getAttribute('data-carbon-file'));
+});
+
 let renderedToolUrls = new Set();
+
+function buildMediaHtml(rawRef, label, fromText = false) {
+  const { url, rawPath } = toServeUrl(rawRef);
+  if (fromText && renderedToolUrls.has(url)) {
+    return '';
+  }
+  const safeUrl = escapeAttr(url);
+  const safeRaw = escapeAttr(rawPath);
+  const lower = String(rawPath).toLowerCase().split('?')[0];
+  const fileName = escapeHtml(label || String(rawPath).split(/[\\/]/).pop() || 'file');
+
+  if (/\.(png|jpe?g|gif|webp|svg)$/.test(lower)) {
+    return `<img class="media-preview" src="${safeUrl}" alt="${fileName}" title="Click to open full size" data-carbon-file="${safeRaw}" />`;
+  }
+  if (/\.(mp4|webm|mov)$/.test(lower)) {
+    return `<video class="video-preview" controls src="${safeUrl}"></video>`;
+  }
+  if (/\.(mp3|wav|ogg)$/.test(lower)) {
+    return `<audio class="audio-preview" controls src="${safeUrl}"></audio>`;
+  }
+  const ext = (lower.split('.').pop() || 'FILE').toUpperCase();
+  return `<div class="file-card" data-carbon-file="${safeRaw}"><span class="file-card-name">📄 ${fileName}</span><span class="file-card-badge">${escapeHtml(ext)} • OPEN</span></div>`;
+}
 
 function renderRichMessage(rawText) {
   let html = escapeHtml(rawText);
@@ -117,7 +134,9 @@ function renderRichMessage(rawText) {
     if (!/^https?:\/\//i.test(clean)) {
       return stash(escapeHtml(text));
     }
-    return stash(`<a href="${escapeHtml(clean)}" target="_blank" rel="noopener noreferrer" style="color:#00f0ff">${text}</a>`);
+    return stash(
+      `<a href="${escapeAttr(clean)}" target="_blank" rel="noopener noreferrer" style="color:#00f0ff">${text}</a>`
+    );
   });
 
   // 3. Raw artifact paths or Windows media/file paths
@@ -126,16 +145,60 @@ function renderRichMessage(rawText) {
     (_m, prefix, pathRef) => `${prefix}${stash(buildMediaHtml(pathRef, undefined, true))}`
   );
 
-  // 4. Inline code and bold
+  // 4. Inline code and bold (input is already escaped)
   html = html.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 
-  // Restore media placeholders safely
+  // Restore placeholders with a function so `$` in a filename stays literal.
   placeholders.forEach((frag, idx) => {
-    html = html.replace(`__CARBON_MEDIA_${idx}__`, frag);
+    html = html.replace(`__CARBON_MEDIA_${idx}__`, () => frag);
   });
 
   return html;
+}
+
+function resetAssistantBubble() {
+  currentAssistantMsgEl = null;
+  currentAssistantRawText = '';
+}
+
+function appendApprovalCard(approval) {
+  if (!approval || !approval.id || shownApprovalIds.has(approval.id)) return;
+  shownApprovalIds.add(approval.id);
+  // A pending approval must not stay hidden behind a collapsed bar.
+  expandNativeOverlay();
+  setBarOrb('thinking', 0.5);
+  statusIndicator.classList.add('active');
+  statusText.innerText = 'Approval needed';
+  const el = document.createElement('div');
+  el.className = 'msg msg-carbon';
+  el.setAttribute('dir', 'auto');
+  el.dataset.approvalId = approval.id;
+  el.innerHTML =
+    `<strong>🔐 Approval needed</strong><br>` +
+    `<span>${escapeHtml(approval.reason || approval.toolName)}</span><br>` +
+    `<span class="approval-meta">risk: ${escapeHtml(approval.risk || 'unknown')} · id: ${escapeHtml(approval.id || '')}</span>`;
+  const actions = document.createElement('div');
+  actions.className = 'approval-actions';
+  const approve = document.createElement('button');
+  approve.textContent = '✅ Approve';
+  const deny = document.createElement('button');
+  deny.textContent = '⛔ Deny';
+  const send = (approved) => {
+    fetch('/api/approvals/resolve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: approval.id, approved }),
+    }).catch(() => {});
+    actions.remove();
+  };
+  approve.addEventListener('click', () => send(true));
+  deny.addEventListener('click', () => send(false));
+  actions.appendChild(approve);
+  actions.appendChild(deny);
+  el.appendChild(actions);
+  messagesList.appendChild(el);
+  chatPane.scrollTop = chatPane.scrollHeight;
 }
 
 function handleWsMessage(data) {
@@ -164,11 +227,24 @@ function handleWsMessage(data) {
     currentAssistantRawText += data.token;
     currentAssistantMsgEl.innerHTML = renderRichMessage(currentAssistantRawText);
     chatPane.scrollTop = chatPane.scrollHeight;
+  } else if (data.type === 'token_reset') {
+    if (currentAssistantMsgEl) currentAssistantMsgEl.innerHTML = '';
+    currentAssistantRawText = '';
+  } else if (data.type === 'approval_required' && data.approval) {
+    appendApprovalCard(data.approval);
+  } else if (data.type === 'approval_resolved' && data.approval) {
+    statusText.innerText = data.approval.status === 'approved' ? 'Approved.' : 'Denied.';
+    // Resolved from another interface (CLI, Telegram, Hub): drop the buttons so
+    // the user cannot click a request that no longer exists.
+    const card = messagesList.querySelector(`[data-approval-id="${String(data.approval.id).replace(/"/g, '')}"]`);
+    if (card) {
+      card.querySelector('.approval-actions')?.remove();
+      card.style.opacity = '0.6';
+    }
   } else if (data.type === 'done') {
     setBarOrb('idle', 0);
     statusIndicator.classList.remove('active');
-    currentAssistantMsgEl = null;
-    currentAssistantRawText = '';
+    resetAssistantBubble();
     renderedToolUrls.clear();
     promptInput.disabled = false;
     promptInput.focus();
@@ -176,8 +252,7 @@ function handleWsMessage(data) {
     setBarOrb('idle', 0);
     statusIndicator.classList.remove('active');
     appendMessage('carbon', `Error: ${data.error}`);
-    currentAssistantMsgEl = null;
-    currentAssistantRawText = '';
+    resetAssistantBubble();
     renderedToolUrls.clear();
     promptInput.disabled = false;
     promptInput.focus();

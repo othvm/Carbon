@@ -2,9 +2,14 @@ node_modules/
 dist/
 .env
 storage/vault/
+storage/.vault.key
+storage/hub.token
+storage/carbon.lock
+storage/*.corrupt-*
 storage/memory/
 storage/integrations/
 storage/mcp-servers/
+storage/mcp_servers.json
 storage/rules.json
 storage/carbon-service.vbs
 storage/launch_service.pyw

@@ -3,6 +3,7 @@ import { Bot, InputFile } from 'grammy';
 import { AutonomousReActLoop } from '../../core/orchestrator/react-loop.js';
 import { DeliveryRouter } from '../../core/orchestrator/delivery-router.js';
 import { VoiceService } from '../voice-hud/voice-service.js';
+import { ApprovalBroker, type PendingApproval } from '../../core/security/approvals.js';
 
 export class TelegramGateway {
   private bot?: Bot;
@@ -12,6 +13,7 @@ export class TelegramGateway {
   private token: string;
   private allowedUserId?: string;
   private unsubscribeRouter?: () => void;
+  private unsubscribeApprovals?: () => void;
 
   constructor() {
     this.token = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -19,6 +21,7 @@ export class TelegramGateway {
       process.env.TELEGRAM_ALLOWED_USER_ID || process.env.TELEGRAM_ADMIN_CHAT_ID;
   }
 
+  /** Only ever called after the sender has been proven to be the owner. */
   private rememberOwnerChat(ctx: any): void {
     const id = ctx.chat?.id ?? ctx.from?.id;
     if (id !== undefined && id !== null) {
@@ -26,8 +29,12 @@ export class TelegramGateway {
     }
   }
 
+  private isOwner(ctx: any): boolean {
+    if (!this.allowedUserId) return false;
+    return String(ctx.from?.id) === String(this.allowedUserId);
+  }
+
   private async handlePrompt(ctx: any, prompt: string): Promise<void> {
-    this.rememberOwnerChat(ctx);
     await ctx.replyWithChatAction('typing');
     const typingTimer = setInterval(() => {
       ctx.replyWithChatAction('typing').catch(() => {});
@@ -89,8 +96,51 @@ export class TelegramGateway {
       }
 
       this.bot.command('start', async (ctx) => {
+        if (!this.isOwner(ctx)) {
+          await ctx.reply('Access denied. This Carbon node belongs exclusively to Othman.');
+          return;
+        }
         this.rememberOwnerChat(ctx);
         await ctx.reply('Carbon Hub connected and ready, sir.');
+      });
+
+      // Approval prompts are delivered to the verified owner with inline buttons.
+      this.unsubscribeApprovals = ApprovalBroker.getInstance().onRequest(async (pending: PendingApproval) => {
+        const chatId = this.router.getTelegramOwnerChatId();
+        if (!chatId || !this.bot) return;
+        const text =
+          `🔐 Approval needed\n${pending.reason}\n\n` +
+          `Risk: ${pending.risk} · expires in ${Math.round((pending.expiresAt - Date.now()) / 1000)}s`;
+        await this.bot.api
+          .sendMessage(chatId, text, {
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  { text: '✅ Approve', callback_data: `carbon:approve:${pending.id}` },
+                  { text: '⛔ Deny', callback_data: `carbon:deny:${pending.id}` },
+                ],
+              ],
+            },
+          })
+          .catch(() => {});
+      });
+
+      this.bot.on('callback_query:data', async (ctx) => {
+        const match = /^carbon:(approve|deny):(.+)$/.exec(ctx.callbackQuery.data || '');
+        if (!match) return;
+        if (!this.isOwner(ctx)) {
+          await ctx.answerCallbackQuery({ text: 'Not authorised.' }).catch(() => {});
+          return;
+        }
+        const approved = match[1] === 'approve';
+        const resolved = ApprovalBroker.getInstance().resolve(match[2], approved);
+        await ctx
+          .answerCallbackQuery({ text: resolved ? (approved ? 'Approved' : 'Denied') : 'Expired' })
+          .catch(() => {});
+        await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
+        await ctx
+          .reply(resolved ? (approved ? '✅ Approved.' : '⛔ Denied.') : '⌛ This request already expired.')
+          .catch(() => {});
       });
 
       this.unsubscribeRouter = this.router.subscribe('telegram', async (msg) => {
@@ -110,12 +160,17 @@ export class TelegramGateway {
       });
 
       this.bot.on('message:text', async (ctx) => {
-        const fromId = String(ctx.from?.id);
-        this.rememberOwnerChat(ctx);
-        if (this.allowedUserId && fromId !== this.allowedUserId) {
-          await ctx.reply('Access denied. This Carbon node belongs exclusively to Othman.');
+        if (!this.isOwner(ctx)) {
+          await ctx
+            .reply(
+              this.allowedUserId
+                ? 'Access denied. This Carbon node belongs exclusively to Othman.'
+                : 'Telegram is not configured. Set TELEGRAM_ALLOWED_USER_ID in .env to authorise your account.'
+            )
+            .catch(() => {});
           return;
         }
+        this.rememberOwnerChat(ctx);
         try {
           await this.handlePrompt(ctx, ctx.message.text);
         } catch (err: any) {
@@ -124,11 +179,8 @@ export class TelegramGateway {
       });
 
       this.bot.on('message:voice', async (ctx) => {
-        const fromId = String(ctx.from?.id);
+        if (!this.isOwner(ctx)) return;
         this.rememberOwnerChat(ctx);
-        if (this.allowedUserId && fromId !== this.allowedUserId) {
-          return;
-        }
         try {
           await ctx.replyWithChatAction('typing');
           const file = await ctx.getFile();
@@ -159,6 +211,7 @@ export class TelegramGateway {
 
   public async stop(): Promise<void> {
     this.unsubscribeRouter?.();
+    this.unsubscribeApprovals?.();
     if (this.bot) {
       await this.bot.stop().catch(() => {});
     }

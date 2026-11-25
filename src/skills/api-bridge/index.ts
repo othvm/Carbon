@@ -2,10 +2,64 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Skill } from '../../core/skills-engine/skill-types.js';
 import type { ToolDefinition } from '../../core/llm/types.js';
-import { VaultManager } from '../../core/security/vault.js';
+import { VaultManager, type ServiceSecretEntry } from '../../core/security/vault.js';
+import { storagePath } from '../../core/config/paths.js';
+import { assertSafeFetchUrl, hostsFromBaseUrls, parseUrl } from '../../core/security/url-guard.js';
 
-const INTEGRATIONS_DIR = path.resolve(process.cwd(), 'storage', 'integrations');
+const INTEGRATIONS_DIR = storagePath('integrations');
 
+const DEFAULT_SERVICE_HOSTS: Record<string, string[]> = {
+  nasa: ['api.nasa.gov'],
+  telegram_personal: ['api.telegram.org'],
+  elevenlabs: ['api.elevenlabs.io'],
+  linear: ['api.linear.app'],
+  github: ['api.github.com'],
+  supabase: ['api.supabase.com'],
+};
+
+/**
+ * Hosts this service is allowed to receive credentials for.
+ * The registered baseUrl is always trusted (self-hosted n8n on localhost), and
+ * extra hosts can be declared with meta.allowedHosts (comma separated).
+ */
+function approvedHostsFor(id: string | undefined, entry: ServiceSecretEntry | null): Set<string> {
+  const hosts = new Set<string>();
+  for (const h of hostsFromBaseUrls(entry?.baseUrl)) hosts.add(h);
+  for (const h of DEFAULT_SERVICE_HOSTS[id || ''] || []) hosts.add(h);
+  for (const h of (entry?.meta?.allowedHosts || '').split(',')) {
+    const clean = h.trim().toLowerCase();
+    if (clean) hosts.add(clean);
+  }
+  if (id === 'supabase') {
+    // Supabase project APIs live on <project>.supabase.co
+    hosts.add('*.supabase.co');
+  }
+  return hosts;
+}
+
+function hostMatches(host: string, approved: Set<string>): boolean {
+  const h = host.toLowerCase();
+  for (const pattern of approved) {
+    if (pattern === h) return true;
+    if (pattern.startsWith('*.') && h.endsWith(pattern.slice(1))) return true;
+  }
+  return false;
+}
+
+function assertCredentialHost(id: string, targetUrl: string, entry: ServiceSecretEntry | null): URL {
+  const url = parseUrl(targetUrl);
+  const approved = approvedHostsFor(id, entry);
+  if (!hostMatches(url.hostname, approved)) {
+    throw new Error(
+      `Refusing to send "${id}" credentials to "${url.hostname}". ` +
+        `Registered hosts: ${Array.from(approved).join(', ') || '(none — set base_url or meta.allowedHosts)'}.`
+    );
+  }
+  return url;
+}
+
+// `{{vault:service:key}}` is resolved only after the destination host has been
+// approved for that service, so a model-authored URL cannot exfiltrate secrets.
 function resolveVaultPlaceholders(input: string, vault: VaultManager): string {
   return input.replace(/\{\{vault:([a-zA-Z0-9_-]+)(?::([a-zA-Z0-9_-]+))?\}\}/g, (_m, svc, key) => {
     const val = vault.getSecret(svc, key || 'api_key');
@@ -109,7 +163,7 @@ const apiRequestTool: ToolDefinition = {
       properties: {
         service: { type: 'string', description: 'Vault service ID (e.g. "n8n", "supabase", "telegram_personal", "linear", "nasa").' },
         method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], description: 'HTTP method (default GET).' },
-        path_or_url: { type: 'string', description: 'Relative path (e.g. "/api/v1/workflows") or full HTTPS URL.' },
+        path_or_url: { type: 'string', description: 'Relative path on the registered base URL (preferred), or an absolute URL on one of the hosts registered for this service.' },
         headers: { type: 'object', description: 'Optional extra headers.' },
         body: { type: 'object', description: 'Optional JSON body object or string.' },
       },
@@ -192,14 +246,27 @@ export const skill: Skill = {
       const service = args.service ? String(args.service).toLowerCase().trim() : undefined;
       const entry = service ? vault.getService(service) : null;
 
-      let targetUrl = resolveVaultPlaceholders(String(args.path_or_url || ''), vault);
-      if (!/^https?:\/\//i.test(targetUrl)) {
+      const requested = String(args.path_or_url || '');
+      let targetUrl = requested;
+      if (!/^https?:\/\//i.test(requested)) {
         if (!entry?.baseUrl) {
-          return { error: `Relative path "${targetUrl}" requires a registered baseUrl for service "${service}".` };
+          return { error: `Relative path "${requested}" requires a registered baseUrl for service "${service}".` };
         }
         const base = entry.baseUrl.replace(/\/+$/, '');
-        const rel = targetUrl.startsWith('/') ? targetUrl : `/${targetUrl}`;
+        const rel = requested.startsWith('/') ? requested : `/${requested}`;
         targetUrl = `${base}${rel}`;
+      }
+
+      try {
+        if (service) {
+          // Host is validated *before* any placeholder or header is resolved.
+          assertCredentialHost(service, targetUrl, entry);
+          targetUrl = resolveVaultPlaceholders(targetUrl, vault);
+        } else {
+          assertSafeFetchUrl(targetUrl);
+        }
+      } catch (err: any) {
+        return { error: err.message, blocked: true };
       }
 
       if (service === 'nasa' && !targetUrl.includes('api_key=')) {
@@ -214,7 +281,11 @@ export const skill: Skill = {
       const customHeaders: Record<string, string> = {};
       if (args.headers && typeof args.headers === 'object') {
         for (const [k, val] of Object.entries(args.headers)) {
-          customHeaders[k] = resolveVaultPlaceholders(String(val), vault);
+          const text = String(val);
+          if (/\{\{vault:([a-zA-Z0-9_-]+)/.test(text) && !service) {
+            return { error: 'Vault placeholders require a registered service.', blocked: true };
+          }
+          customHeaders[k] = resolveVaultPlaceholders(text, vault);
         }
       }
 
@@ -225,7 +296,12 @@ export const skill: Skill = {
 
       let bodyStr: string | undefined;
       if (args.body !== undefined && !['GET', 'HEAD'].includes(method)) {
-        bodyStr = typeof args.body === 'string' ? resolveVaultPlaceholders(args.body, vault) : JSON.stringify(args.body);
+        bodyStr =
+          typeof args.body === 'string'
+            ? service
+              ? resolveVaultPlaceholders(args.body, vault)
+              : args.body
+            : JSON.stringify(args.body);
         if (!finalHeaders['Content-Type'] && !finalHeaders['content-type']) {
           finalHeaders['Content-Type'] = 'application/json';
         }
@@ -264,6 +340,11 @@ export const skill: Skill = {
     if (toolName === 'api_import_openapi') {
       const id = String(args.service).toLowerCase().trim();
       const specUrl = String(args.openapi_url);
+      try {
+        assertSafeFetchUrl(specUrl);
+      } catch (err: any) {
+        return { error: err.message, blocked: true };
+      }
       try {
         const resp = await fetch(specUrl, { signal: AbortSignal.timeout(15000) });
         const spec = (await resp.json()) as any;

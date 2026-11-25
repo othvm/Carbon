@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import * as path from 'node:path';
-import * as fs from 'node:fs';
+import { ensureDir, storagePath } from '../config/paths.js';
 
 export class MemoryDatabase {
   private static instance: MemoryDatabase;
@@ -8,10 +8,7 @@ export class MemoryDatabase {
   private dbPath: string;
 
   private constructor() {
-    const storageDir = path.resolve(process.cwd(), 'storage', 'memory');
-    if (!fs.existsSync(storageDir)) {
-      fs.mkdirSync(storageDir, { recursive: true });
-    }
+    const storageDir = ensureDir(storagePath('memory'));
     this.dbPath = path.join(storageDir, 'carbon.sqlite');
     this.db = new DatabaseSync(this.dbPath);
     this.db.exec('PRAGMA journal_mode = WAL;');

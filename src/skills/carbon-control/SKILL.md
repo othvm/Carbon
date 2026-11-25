@@ -46,4 +46,4 @@ Gives Carbon's own AI brain native, intelligent control over its execution hub, 
 - `cron_run_now`: Run a single deterministic check pass immediately.
 - `route_reply_channel`: Route future replies (sticky or next-turn) to `telegram`, `cli`, `floating_bar`, `voice_hud`, or `auto`, or push an immediate message (`send_message`).
 - `carbon_control`: Intelligently control Carbon itself (`close_waves`, `close_bar`, `show_bar`, `show_voice`, `sleep_model`, `shutdown_service`, `status`).
-- `rules_manage`: Manage user Custom Rules (`list`, `add`, `remove`, `pending`, `approve`, `reject`).
+- `rules_manage`: Read-only view of Custom Rules (`list`, `pending`, `status`). Only Othman can add, remove, disable or approve rules and approvals, from the Hub Security panel or the CLI control centre — never you.

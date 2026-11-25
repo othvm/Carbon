@@ -3,10 +3,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Skill } from '../../core/skills-engine/skill-types.js';
 import type { ToolDefinition } from '../../core/llm/types.js';
-import { PermissionGatekeeper } from '../../core/security/permissions.js';
 import { ShellRunner } from '../../core/runtime/shell-runner.js';
+import { CARBON_ROOT, storagePath } from '../../core/config/paths.js';
 
-const INTEGRATIONS_DIR = path.resolve(process.cwd(), 'storage', 'integrations');
+const INTEGRATIONS_DIR = storagePath('integrations');
 
 const discoverTool: ToolDefinition = {
   type: 'function',
@@ -28,7 +28,8 @@ const execCliTool: ToolDefinition = {
   type: 'function',
   function: {
     name: 'cli_execute',
-    description: 'Execute a developer CLI command safely through PermissionGatekeeper (e.g. gh repo list, git status, vercel ls).',
+    description:
+      'Execute a developer CLI command (e.g. gh repo list, git status, vercel ls). Permission is enforced by the orchestrator before this runs.',
     parameters: {
       type: 'object',
       properties: {
@@ -75,12 +76,11 @@ export const skill: Skill = {
 
     if (toolName === 'cli_execute') {
       const cmd = String(args.command || '').trim();
-      const gate = PermissionGatekeeper.getInstance().assessToolCall('workspace_run_command', { command: cmd });
-      if (!gate.allowed) {
-        return { blocked: true, reason: gate.reason };
-      }
+      if (!cmd) return { error: 'A command is required.' };
+      // Permission is decided once, in AutonomousReActLoop / CarbonMcpServer,
+      // so this tool must not create a second (and inconsistent) gate.
       const runner = new ShellRunner();
-      const res = await runner.execute(cmd, args.cwd || process.env.CARBON_ORIGINAL_CWD || process.cwd(), 30000);
+      const res = await runner.execute(cmd, args.cwd || process.env.CARBON_ORIGINAL_CWD || CARBON_ROOT, 30000);
       return {
         exitCode: res.exitCode,
         stdout: res.stdout.slice(0, 4000),

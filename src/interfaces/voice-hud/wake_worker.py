@@ -16,6 +16,27 @@ import urllib.request
 
 HUB_PORT = os.environ.get("CARBON_PORT") or os.environ.get("PORT") or "4141"
 HUB_URL = os.environ.get("CARBON_HUB_URL", f"http://127.0.0.1:{HUB_PORT}")
+
+
+def _hub_token():
+    """Local Hub API token written by the daemon (storage/hub.token)."""
+    try:
+        here = os.path.abspath(__file__)
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(here))))
+        with open(os.path.join(root, "storage", "hub.token"), "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except Exception:
+        return ""
+
+
+HUB_TOKEN = _hub_token()
+
+
+def hub_headers(extra=None):
+    headers = dict(extra or {})
+    if HUB_TOKEN:
+        headers["X-Carbon-Token"] = HUB_TOKEN
+    return headers
 SAMPLE_RATE = 16000
 HOP_SEC = 0.5
 WINDOW_SEC = 2.0
@@ -91,7 +112,12 @@ def pick_best_mic_device():
 
 def is_voice_overlay_active():
     try:
-        with urllib.request.urlopen(f"{HUB_URL}/api/overlay/state", timeout=0.35) as resp:
+        req = urllib.request.Request(
+            f"{HUB_URL}/api/overlay/state",
+            headers=hub_headers(),
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=0.35) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return bool(data.get("visible")) and data.get("mode") == "voice"
     except Exception:
@@ -104,7 +130,7 @@ def trigger_voice_orb():
         req = urllib.request.Request(
             f"{HUB_URL}/api/overlay/show",
             data=data,
-            headers={"Content-Type": "application/json"},
+            headers=hub_headers({"Content-Type": "application/json"}),
             method="POST",
         )
         urllib.request.urlopen(req, timeout=1.2).close()
@@ -205,6 +231,7 @@ def main():
     ring = np.zeros(0, dtype=np.float32)
     last_trigger = 0.0
     last_overlay_check = 0.0
+    last_infer = 0.0
     voice_open = False
 
     try:
@@ -226,6 +253,11 @@ def main():
             if voice_open or (now - last_trigger < 3.0):
                 continue
 
+            # Whisper on every 0.5s hop pinned a CPU core. Inference now runs at
+            # most once per ~1s, which still catches a single spoken wake word.
+            if now - last_infer < 1.0:
+                continue
+
             if len(ring) < SAMPLE_RATE:
                 continue
 
@@ -238,6 +270,7 @@ def main():
             peak = float(np.max(np.abs(ring)))
             norm_audio = np.clip(ring * (0.55 / max(0.02, peak)), -1.0, 1.0)
 
+            last_infer = now
             segments, _ = model.transcribe(
                 norm_audio,
                 beam_size=1,

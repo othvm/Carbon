@@ -1,8 +1,10 @@
 import * as readline from 'node:readline';
+import * as fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import { OllamaClient } from '../../core/llm/ollama-client.js';
 import { HUB_HTTP, HUB_PORT } from '../../core/config/hub.js';
 import { CarbonServiceManager } from '../../core/runtime/service-manager.js';
+import { CARBON_ROOT, storagePath } from '../../core/config/paths.js';
 
 const CYAN = '\x1b[36m';
 const GREEN = '\x1b[32m';
@@ -12,10 +14,22 @@ const GRAY = '\x1b[90m';
 const BOLD = '\x1b[1m';
 const RESET = '\x1b[0m';
 
+function readHubToken(): string {
+  try {
+    return fs.readFileSync(storagePath('hub.token'), 'utf-8').trim();
+  } catch {
+    return '';
+  }
+}
+
 export class CarbonControlCenter {
   private manager: CarbonServiceManager;
+  private hubHeaders(): Record<string, string> {
+    const token = readHubToken();
+    return { 'Content-Type': 'application/json', ...(token ? { 'x-carbon-token': token } : {}) };
+  }
 
-  constructor(carbonRoot = process.cwd()) {
+  constructor(carbonRoot = CARBON_ROOT) {
     this.manager = new CarbonServiceManager(carbonRoot);
   }
 
@@ -25,6 +39,7 @@ export class CarbonControlCenter {
     watchesCount: number;
     ollamaConnected: boolean;
     vramLoaded: boolean;
+    securityMode: string;
   }> {
     try {
       const h = await fetch(`${HUB_HTTP}/api/health`, { signal: AbortSignal.timeout(900) });
@@ -32,7 +47,7 @@ export class CarbonControlCenter {
         const hj = (await h.json()) as any;
         let watchesCount = 0;
         try {
-          const cr = await fetch(`${HUB_HTTP}/api/cron`, { signal: AbortSignal.timeout(900) });
+          const cr = await fetch(`${HUB_HTTP}/api/cron`, { signal: AbortSignal.timeout(900), headers: this.hubHeaders() });
           if (cr.ok) {
             const cj = (await cr.json()) as any;
             watchesCount = (cj.watches || []).filter((w: any) => w.enabled === 1).length;
@@ -52,6 +67,7 @@ export class CarbonControlCenter {
           watchesCount,
           ollamaConnected: Boolean(hj.ollamaConnected),
           vramLoaded,
+          securityMode: String(hj.securityMode || 'auto'),
         };
       }
     } catch {}
@@ -61,6 +77,7 @@ export class CarbonControlCenter {
       watchesCount: 0,
       ollamaConnected: false,
       vramLoaded: false,
+      securityMode: 'auto',
     };
   }
 
@@ -98,6 +115,8 @@ export class CarbonControlCenter {
     console.log(`  Service & Hub (:${HUB_PORT}) : ${hubBadge}`);
     console.log(`  GPU Model VRAM          : ${vramBadge}`);
     if (status.hubOnline) {
+      const modeColor = status.securityMode === 'full' ? YELLOW : status.securityMode === 'request' ? GREEN : CYAN;
+      console.log(`  Security level          : ${modeColor}${status.securityMode.toUpperCase()}${RESET} ${GRAY}(request = ask always · auto = ask only for critical · full = never ask)${RESET}`);
       console.log(`  Loaded Skills / Cron    : ${CYAN}${status.skillsCount} skills${RESET} | ${CYAN}${status.watchesCount} active Zero-LLM watches${RESET}`);
       console.log(`  Live Canvas URL         : ${GRAY}${HUB_HTTP}/canvas${RESET}`);
     }
@@ -108,7 +127,8 @@ export class CarbonControlCenter {
     console.log(`  ${CYAN}[4]${RESET} Show Floating Bar Overlay`);
     console.log(`  ${CYAN}[5]${RESET} Open Live Canvas in Browser`);
     console.log(`  ${YELLOW}[6]${RESET} Sleep GPU VRAM Only (Keep Service Online)`);
-    console.log(`  ${GRAY}[7]${RESET} Refresh Status`);
+    console.log(`  ${YELLOW}[7]${RESET} Security Level: cycle REQUEST → AUTO → FULL`);
+    console.log(`  ${GRAY}[8]${RESET} Refresh Status`);
     console.log(`  ${GRAY}[0]${RESET} Exit Control Center`);
     console.log(`${CYAN}───────────────────────────────────────────────────────────${RESET}`);
   }
@@ -150,7 +170,7 @@ export class CarbonControlCenter {
         try {
           const response = await fetch(`${HUB_HTTP}/api/overlay/show`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: this.hubHeaders(),
             body: JSON.stringify({ mode: 'bar' }),
             signal: AbortSignal.timeout(3000),
           });
@@ -167,11 +187,31 @@ export class CarbonControlCenter {
           execSync(`cmd.exe /c start "" "${HUB_HTTP}/canvas"`, { stdio: 'ignore', windowsHide: true });
           console.log(`${GREEN}Live Canvas opened.${RESET}`);
         }
+      } else if (choice === '7' || choice.toLowerCase() === 'security') {
+        if (!status.hubOnline) {
+          console.log(`${RED}Start the Carbon service first to change the security level.${RESET}`);
+        } else {
+          const order = ['request', 'auto', 'full'];
+          const next = order[(order.indexOf(status.securityMode) + 1) % order.length];
+          try {
+            const response = await fetch(`${HUB_HTTP}/api/security/mode`, {
+              method: 'POST',
+              headers: this.hubHeaders(),
+              body: JSON.stringify({ mode: next }),
+              signal: AbortSignal.timeout(3000),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            console.log(`${GREEN}Security level set to ${next.toUpperCase()}.${RESET}`);
+          } catch (error) {
+            console.log(`${RED}Could not change security level: ${error instanceof Error ? error.message : String(error)}${RESET}`);
+          }
+        }
+        await new Promise((r) => setTimeout(r, 700));
       } else if (choice === '6') {
         try {
           const response = await fetch(`${HUB_HTTP}/api/model/unload`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: this.hubHeaders(),
             body: '{}',
             signal: AbortSignal.timeout(3000),
           });

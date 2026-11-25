@@ -2,7 +2,9 @@ import type { Skill } from '../../core/skills-engine/skill-types.js';
 import type { ToolDefinition } from '../../core/llm/types.js';
 import { ProactiveScheduler, type WatchType } from '../../core/automation/proactive-scheduler.js';
 import { DeliveryRouter, type CarbonChannel } from '../../core/orchestrator/delivery-router.js';
-import { RulesEngine, type RuleMode } from '../../core/security/rules-engine.js';
+import { RulesEngine } from '../../core/security/rules-engine.js';
+import { ApprovalBroker } from '../../core/security/approvals.js';
+import { PermissionGatekeeper } from '../../core/security/permissions.js';
 import { DesktopOverlayManager } from '../../interfaces/floating-bar/hotkey-listener.js';
 import { OllamaClient } from '../../core/llm/ollama-client.js';
 
@@ -17,7 +19,7 @@ const cronCreateTool: ToolDefinition = {
         name: { type: 'string', description: 'Short descriptive name for the watch.' },
         watch_type: {
           type: 'string',
-          enum: ['browser_download', 'email', 'calendar', 'system_security', 'url', 'file', 'process', 'shell'],
+          enum: ['browser_download', 'email', 'calendar', 'system_security', 'url', 'file', 'process'],
         },
         target: { type: 'string', description: 'Optional filter/path/URL/process/script (empty watches all Chrome/Downloads for browser_download).' },
         interval_sec: { type: 'number', description: 'Check interval in seconds (default 15).' },
@@ -94,15 +96,12 @@ const rulesTool: ToolDefinition = {
   type: 'function',
   function: {
     name: 'rules_manage',
-    description: 'Manage Carbon Custom Rules (allow / ask / deny) or resolve pending confirmation requests.',
+    description:
+      'Read-only view of permission rules and pending approval requests. Rules and approvals can only be changed by Othman (Hub → Security, or the CLI control center) — never by the model.',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['list', 'add', 'remove', 'pending', 'approve', 'reject'] },
-        pattern: { type: 'string', description: 'Tool or tool:action pattern (e.g. "google_gmail:send" or "workspace_run_command").' },
-        mode: { type: 'string', enum: ['allow', 'ask', 'deny'] },
-        description: { type: 'string' },
-        id: { type: 'string', description: 'Rule ID/pattern for remove or approval ID for approve/reject.' },
+        action: { type: 'string', enum: ['list', 'pending', 'status'] },
       },
       required: ['action'],
     },
@@ -196,21 +195,19 @@ export const skill: Skill = {
     if (toolName === 'rules_manage') {
       const action = String(args.action || 'list');
       if (action === 'list') return { rules: rules.listRules() };
-      if (action === 'add') {
+      if (action === 'pending') return { pending: ApprovalBroker.getInstance().listPending() };
+      if (action === 'status') {
         return {
-          success: true,
-          rule: rules.addRule(
-            String(args.pattern || ''),
-            (args.mode || 'ask') as RuleMode,
-            String(args.description || '')
-          ),
+          securityMode: PermissionGatekeeper.getInstance().getMode(),
+          rulesCount: rules.listRules().length,
+          pendingApprovals: ApprovalBroker.getInstance().listPending().length,
+          loadError: rules.getLoadError(),
         };
       }
-      if (action === 'remove') return { removed: rules.removeRule(String(args.id || args.pattern || '')) };
-      if (action === 'pending') return { pending: rules.listPendingApprovals() };
-      if (action === 'approve' || action === 'reject') {
-        return { resolved: rules.resolveApproval(String(args.id || ''), action === 'approve') };
-      }
+      return {
+        error:
+          'Permission rules and approvals can only be changed by Othman through the Hub Security panel or the CLI control center.',
+      };
     }
 
     return { error: `Unknown carbon-control tool: ${toolName}` };

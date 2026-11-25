@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ToolDefinition } from '../llm/types.js';
+import { carbonPath } from '../config/paths.js';
 
 export interface NewSkillSpec {
   name: string;
@@ -16,7 +17,7 @@ export class SkillAuthor {
   private skillsDir: string;
 
   constructor(skillsDir?: string) {
-    this.skillsDir = skillsDir || path.resolve(process.cwd(), 'src', 'skills');
+    this.skillsDir = skillsDir || carbonPath('src', 'skills');
   }
 
   public async authorSkill(spec: NewSkillSpec): Promise<{ success: boolean; skillPath: string }> {

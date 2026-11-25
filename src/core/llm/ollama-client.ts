@@ -89,35 +89,15 @@ export class OllamaClient {
       }
 
       try {
-        const pythonw =
-          process.env.PYTHONW_PATH ||
-          'C:\\Users\\othman\\AppData\\Local\\Programs\\Python\\Python313\\pythonw.exe';
-        if (process.platform === 'win32') {
-          // Use pythonw CREATE_NO_WINDOW (0x08000000) so Windows 11 Terminal NEVER flashes
-          const helper = `import subprocess; subprocess.Popen(['ollama','serve'], creationflags=0x08000000|0x00000008, close_fds=True)`;
-          const child = spawn(pythonw, ['-c', helper], {
-            detached: false,
-            stdio: 'ignore',
-            windowsHide: true,
-          });
-          child.on('error', () => {
-            const fallback = spawn('ollama', ['serve'], {
-              detached: true,
-              stdio: 'ignore',
-              windowsHide: true,
-            });
-            fallback.on('error', () => {});
-            fallback.unref();
-          });
-        } else {
-          const child = spawn('ollama', ['serve'], {
-            detached: true,
-            stdio: 'ignore',
-            windowsHide: true,
-          });
-          child.on('error', () => {});
-          child.unref();
-        }
+        // windowsHide + detached is enough to keep `ollama serve` invisible;
+        // the previous pythonw shim depended on one hard-coded user path.
+        const child = spawn('ollama', ['serve'], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        child.on('error', () => {});
+        child.unref();
       } catch {
         return false;
       }

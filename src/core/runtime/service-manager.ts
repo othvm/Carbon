@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { HUB_PORT } from '../config/hub.js';
+import { CARBON_ROOT, storagePath } from '../config/paths.js';
 
 export interface HubStatus {
   online: boolean;
@@ -33,7 +34,7 @@ export class CarbonServiceManager {
   private readonly pidFile: string;
   private readonly logFile: string;
 
-  constructor(root = process.cwd(), port = HUB_PORT) {
+  constructor(root = CARBON_ROOT, port = HUB_PORT) {
     this.root = root;
     this.port = port;
     this.pidFile = path.join(root, 'storage', 'carbon-service.pid');
@@ -176,11 +177,17 @@ export class CarbonServiceManager {
   }
 
   public async stop(): Promise<ServiceActionResult> {
-    // 1. Graceful shutdown through the Hub API.
+    // 1. Graceful shutdown through the Hub API (requires the local hub token).
+    let token = '';
+    try {
+      token = fs.readFileSync(storagePath('hub.token'), 'utf-8').trim();
+    } catch {
+      // Older installs before the token existed; fall through to PID cleanup.
+    }
     try {
       await fetch(`http://127.0.0.1:${this.port}/api/service/shutdown`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { 'x-carbon-token': token } : {}) },
         body: '{}',
         signal: AbortSignal.timeout(1200),
       });

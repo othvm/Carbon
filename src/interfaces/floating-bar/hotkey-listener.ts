@@ -1,19 +1,28 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export class DesktopOverlayManager {
   private static child: ChildProcess | null = null;
 
   private static resolvePython(): string {
-    const preferredW =
-      process.env.PYTHONW_PATH ||
-      'C:\\Users\\othman\\AppData\\Local\\Programs\\Python\\Python313\\pythonw.exe';
-    if (fs.existsSync(preferredW)) return preferredW;
-    const preferred =
-      process.env.PYTHON_PATH ||
-      'C:\\Users\\othman\\AppData\\Local\\Programs\\Python\\Python313\\python.exe';
-    return fs.existsSync(preferred) ? preferred : 'pythonw';
+    const candidates = [
+      process.env.PYTHONW_PATH,
+      process.env.PYTHON_PATH,
+      process.platform === 'win32'
+        ? `${process.env.LOCALAPPDATA || ''}\\Programs\\Python\\Python313\\pythonw.exe`
+        : undefined,
+      'pythonw',
+    ].filter((c): c is string => Boolean(c));
+    for (const candidate of candidates) {
+      if (candidate.includes('\\') || candidate.includes('/')) {
+        if (fs.existsSync(candidate)) return candidate;
+      } else {
+        return candidate;
+      }
+    }
+    return 'pythonw';
   }
 
   public static start(initialMode?: 'bar' | 'voice'): void {
@@ -22,13 +31,9 @@ export class DesktopOverlayManager {
       return;
     }
 
-    const scriptPath = path.resolve(
-      process.cwd(),
-      'src',
-      'interfaces',
-      'floating-bar',
-      'desktop_host.py'
-    );
+    // Resolve next to this module so src/ and dist/ both work.
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const scriptPath = path.join(here, 'desktop_host.py');
     if (!fs.existsSync(scriptPath)) {
       console.error('[DesktopOverlay] Missing desktop_host.py');
       return;
@@ -41,7 +46,7 @@ export class DesktopOverlayManager {
 
     const pythonBin = this.resolvePython();
     const proc = spawn(pythonBin, args, {
-      cwd: process.cwd(),
+      cwd: here,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });

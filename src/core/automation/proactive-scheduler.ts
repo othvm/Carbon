@@ -7,8 +7,11 @@ import { promisify } from 'node:util';
 import { MemoryDatabase } from '../memory/database.js';
 import { DeliveryRouter, type CarbonChannel } from '../orchestrator/delivery-router.js';
 import { VaultManager } from '../security/vault.js';
+import { sanitizedChildEnv } from '../security/env.js';
+import { assertSafeFetchUrl } from '../security/url-guard.js';
 
 const execAsync = promisify(exec);
+const MAX_ALERT_KEYS = 500;
 
 export type WatchType =
   | 'browser_download'
@@ -47,6 +50,11 @@ export class ProactiveScheduler {
   private timer: NodeJS.Timeout | null = null;
   private runningTick = false;
   private alertedKeys = new Set<string>();
+
+  private rememberAlert(key: string): void {
+    this.alertedKeys.add(key);
+    if (this.alertedKeys.size > MAX_ALERT_KEYS) this.alertedKeys.clear();
+  }
 
   public static getInstance(): ProactiveScheduler {
     const g = globalThis as any;
@@ -135,6 +143,17 @@ export class ProactiveScheduler {
     notify_prompt?: string;
     one_shot?: boolean;
   }): CronWatch {
+    // A shell watch re-executes stored code every N seconds with no human in the
+    // loop, which no approval prompt can make safe. It is opt-in only.
+    if (opts.watch_type === 'shell' && process.env.CARBON_ALLOW_SHELL_WATCHES !== '1') {
+      throw new Error(
+        'Shell watches are disabled. Set CARBON_ALLOW_SHELL_WATCHES=1 in .env only if you accept unattended command execution.'
+      );
+    }
+    if (opts.watch_type === 'url' && opts.target) {
+      assertSafeFetchUrl(opts.target);
+    }
+
     const id = `cron_${crypto.randomUUID().substring(0, 8)}`;
     const now = Date.now();
     const watch: CronWatch = {
@@ -320,9 +339,17 @@ export class ProactiveScheduler {
     nextState?: string | null;
   }> {
     if (w.watch_type === 'browser_download') {
-      const prev = w.last_state
-        ? (JSON.parse(w.last_state) as { activePartials: Array<{ dir: string; file: string; baseName: string }> })
-        : { activePartials: [] };
+      let prev: { activePartials: Array<{ dir: string; file: string; baseName: string }> } = {
+        activePartials: [],
+      };
+      if (w.last_state) {
+        try {
+          prev = JSON.parse(w.last_state);
+          if (!Array.isArray(prev.activePartials)) prev = { activePartials: [] };
+        } catch {
+          prev = { activePartials: [] };
+        }
+      }
       const curr = this.scanDownloadsSnapshot(w.target);
 
       const completedNames: string[] = [];
@@ -360,11 +387,11 @@ export class ProactiveScheduler {
       try {
         const { stdout } = await execAsync(
           'powershell.exe -NoProfile -WindowStyle Hidden -Command "$t = Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { $_.InitialDetectionTime -gt (Get-Date).AddMinutes(-15) }; if ($t) { $t | Select-Object -First 3 ThreatID,Resources | ConvertTo-Json -Compress }"',
-          { windowsHide: true, timeout: 6000 }
+          { windowsHide: true, timeout: 6000, env: sanitizedChildEnv() }
         );
         const trimmed = stdout.trim();
         if (trimmed && !this.alertedKeys.has(`defender:${trimmed}`)) {
-          this.alertedKeys.add(`defender:${trimmed}`);
+          this.rememberAlert(`defender:${trimmed}`);
           alerts.push(`🚨 Windows Defender recent threat detected: ${trimmed}`);
         }
       } catch {}
@@ -372,13 +399,13 @@ export class ProactiveScheduler {
       try {
         const { stdout: diskOut } = await execAsync(
           'powershell.exe -NoProfile -WindowStyle Hidden -Command "[math]::Round((Get-PSDrive C).Free / 1GB, 2)"',
-          { windowsHide: true, timeout: 4000 }
+          { windowsHide: true, timeout: 4000, env: sanitizedChildEnv() }
         );
         const freeC = parseFloat(diskOut.trim());
         if (!Number.isNaN(freeC) && freeC < 8) {
           const key = `disk_c_${Math.floor(freeC)}`;
           if (!this.alertedKeys.has(key)) {
-            this.alertedKeys.add(key);
+            this.rememberAlert(key);
             alerts.push(`Low Disk C: only ${freeC} GB remaining.`);
           }
         }
@@ -452,7 +479,7 @@ export class ProactiveScheduler {
 
       const dedupKey = `cal_${first.id}_${first.start?.dateTime || ''}`;
       if (w.last_state !== dedupKey && !this.alertedKeys.has(dedupKey)) {
-        this.alertedKeys.add(dedupKey);
+        this.rememberAlert(dedupKey);
         return {
           triggered: true,
           message: `📅 Upcoming Calendar Event: "${first.summary || 'Untitled'}" at ${first.start?.dateTime || 'soon'}`,
@@ -463,7 +490,11 @@ export class ProactiveScheduler {
     }
 
     if (w.watch_type === 'url') {
-      const r = await fetch(w.target, { signal: AbortSignal.timeout(8000) });
+      assertSafeFetchUrl(w.target);
+      const r = await fetch(w.target, {
+        signal: AbortSignal.timeout(8000),
+        redirect: 'follow',
+      });
       const text = (await r.text()).slice(0, 1500);
       const sig = `${r.status}:${text.length}:${text.slice(0, 120)}`;
       if (!w.last_state) return { triggered: false, nextState: sig };
@@ -496,7 +527,7 @@ export class ProactiveScheduler {
       const safeProc = w.target.replace(/[^a-zA-Z0-9_.-]/g, '');
       const { stdout } = await execAsync(
         `powershell.exe -NoProfile -WindowStyle Hidden -Command "if (Get-Process -Name '${safeProc}' -ErrorAction SilentlyContinue) { 'RUNNING' } else { 'STOPPED' }"`,
-        { windowsHide: true, timeout: 4000 }
+        { windowsHide: true, timeout: 4000, env: sanitizedChildEnv() }
       ).catch(() => ({ stdout: 'UNKNOWN' }));
       const state = stdout.trim();
       if (!w.last_state) return { triggered: false, nextState: state };
@@ -514,7 +545,7 @@ export class ProactiveScheduler {
       const encoded = Buffer.from(String(w.target || ''), 'utf16le').toString('base64');
       const { stdout } = await execAsync(
         `powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand ${encoded}`,
-        { windowsHide: true, timeout: 8000 }
+        { windowsHide: true, timeout: 8000, env: sanitizedChildEnv() }
       );
       const out = stdout.trim();
       if (!w.last_state) return { triggered: false, nextState: out };

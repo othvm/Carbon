@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { ToolDefinition } from '../llm/types.js';
+import { CARBON_ROOT } from '../config/paths.js';
 import type { Skill } from './skill-types.js';
 import { MEMORY_TOOLS, handleMemoryToolCall } from '../memory/memory-tools.js';
 import { WorkspaceManager } from '../runtime/workspace-manager.js';
@@ -218,7 +220,8 @@ export class SkillRegistry {
       if (!skill) {
         return { success: false, error: `Skill "${args.skill_name}" not found.` };
       }
-      const docPath = path.resolve(process.cwd(), 'src', 'skills', skill.name, 'SKILL.md');
+      const here = path.dirname(fileURLToPath(import.meta.url));
+      const docPath = path.resolve(here, '..', '..', 'skills', skill.name, 'SKILL.md');
       const manual = fs.existsSync(docPath) ? fs.readFileSync(docPath, 'utf-8') : skill.description;
       return {
         success: true,
@@ -279,7 +282,7 @@ export class SkillRegistry {
       const hasTool = skill.tools.some((t) => t.function.name === toolName);
       if (hasTool) {
         return await skill.handler(toolName, args, {
-          cwd: process.cwd(),
+          cwd: CARBON_ROOT,
           scratchDir: this.workspace.getScratchDir(),
           artifactsDir: this.workspace.getArtifactsDir(),
         });

@@ -2,15 +2,20 @@
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { execFileSync, execSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import { CARBON_ROOT } from '../../core/config/paths.js';
 
-// Automatically locate Carbon project root
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const carbonRoot = path.resolve(currentDir, '../../../');
-process.env.CARBON_ORIGINAL_CWD = process.cwd();
+// Automatically locate Carbon project root (src/ or dist/ layouts both resolve here).
+const carbonRoot = CARBON_ROOT;
+// dotenv must run before any module reads process.env, and from the project
+// root rather than the caller's directory.
+dotenv.config({ path: path.join(carbonRoot, '.env') });
+process.env.CARBON_ROOT = carbonRoot;
+// Preserve the directory the user actually launched from (index.ts sets it
+// first during import). Falling back to the project root keeps commands sane.
+process.env.CARBON_ORIGINAL_CWD = process.env.CARBON_ORIGINAL_CWD || process.cwd();
 process.chdir(carbonRoot);
 
-import 'dotenv/config';
 import { CarbonCLI } from './repl.js';
 import { CarbonControlCenter } from './control-center.js';
 import { startDaemon } from '../../index.js';

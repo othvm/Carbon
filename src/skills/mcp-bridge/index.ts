@@ -4,6 +4,7 @@ import type { Skill } from '../../core/skills-engine/skill-types.js';
 import type { ToolDefinition } from '../../core/llm/types.js';
 import { McpManager } from '../../core/mcp/mcp-manager.js';
 import { HUB_HTTP } from '../../core/config/hub.js';
+import { MCP_PROTOCOL_LATEST } from '../../core/mcp/mcp-client.js';
 
 const listServersTool: ToolDefinition = {
   type: 'function',
@@ -18,7 +19,8 @@ const addServerTool: ToolDefinition = {
   type: 'function',
   function: {
     name: 'mcp_add_and_connect',
-    description: 'Add and immediately connect any external stdio or HTTP MCP server (for any site, IDE, DB, or platform).',
+    description:
+      'Add and immediately connect any external stdio or HTTP MCP server. Spawning a stdio server executes its command on this machine, so this is a critical action that needs approval outside full-access mode.',
     parameters: {
       type: 'object',
       properties: {
@@ -70,7 +72,8 @@ const buildCustomMcpTool: ToolDefinition = {
   type: 'function',
   function: {
     name: 'mcp_build_custom_server',
-    description: 'Build, save, register, and live-connect a brand-new standalone Node.js MCP server wrapping any API, website, or local workflow.',
+    description:
+      'Build, save, register and connect a generated Node.js MCP server. The generated handler code runs with your user privileges; treat it as code execution and expect an approval prompt.',
     parameters: {
       type: 'object',
       properties: {
@@ -214,7 +217,7 @@ rl.on('line', async (line) => {
       jsonrpc: '2.0',
       id,
       result: {
-        protocolVersion: '2024-11-05',
+        protocolVersion: ${JSON.stringify(MCP_PROTOCOL_LATEST)},
         capabilities: { tools: {} },
         serverInfo: { name: ${JSON.stringify(safeName)}, version: '1.0.0' },
       },

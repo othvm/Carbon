@@ -40,7 +40,7 @@ Anyone can rent the smartest cloud model today — and tomorrow a stronger open-
 | **Real Computer Control** | Cloud VM + desktop sync app | Cloud VM browser + file bridge | Cloud computer only | **Native Windows host + ALL local browsers (Chrome/Edge/Brave/Firefox via live CDP) + local CLI/Python** |
 | **Memory Continuity** | Cloud profile memory | Session/feed & connected Meta apps | Cloud thread memory | **Living Cognitive Graph (`entities`, `relations`, `facts`, `traits`, `style_profiles`)** |
 | **Extensibility** | Fixed platform integrations | Meta ecosystem + connectors | X ecosystem + API | **Self-authoring skills, dynamic `OpenAPI` importer, and Bidirectional MCP Server + Custom MCP Builder** |
-| **Control & Safety Guardrails** | Custom Rules (cloud) | Activity feed + human approvals | Basic safety filters | **Local `RulesEngine` (`allow` / `ask` / `deny`) + `PermissionGatekeeper` + Master Desktop Kill Switch** |
+| **Control & Safety Guardrails** | Custom Rules (cloud) | Activity feed + human approvals | Basic safety filters | **Local `RulesEngine` (`allow` / `ask` / `deny`) + three-level `PermissionGatekeeper` (request / auto / full) + Master Desktop Kill Switch** |
 | **Live Transparency & Deep Research** | Async reports | Live Cloud Browser tab + Canvas | Grok Voice 3.0 + X `DeepSearch` (prone to social noise) | **Live Browser Mirror + Workspace Canvas HTML/PDF (`/canvas`) + Multi-Provider Cross-Verified `DeepResearch` + Streaming Sentence TTS** |
 
 ### 2. Carbon vs Developer Coding Agents (`Claude Code`, `Codex CLI`, `OpenClaw`, `Cline`)
@@ -109,8 +109,14 @@ flowchart TD
 ## Quick Start & Control Commands
 
 ```bash
-# Install dependencies
+# Install Node dependencies
 pnpm install
+
+# Optional native desktop + voice runtime (Python 3.11+)
+py -3.13 -m pip install -r requirements.txt
+
+# Build once so the `carbon` binary (dist/) exists; re-run after source changes
+pnpm build
 
 # Launch interactive Carbon CLI
 carbon
@@ -124,6 +130,7 @@ carbon off               # Full kill switch across all interfaces & VRAM
 carbon restart           # Stop then start, verified
 carbon status            # Hub / port / PID health
 carbon mcp-server        # Run Carbon over stdio as an MCP server for Cursor / Claude / Antigravity
+# HTTP MCP endpoint: POST http://127.0.0.1:4141/mcp  (send x-carbon-token from storage/hub.token)
 carbon desktop-shortcut  # Create the Carbon Control Center shortcut with Carbon icon
 ```
 
@@ -132,9 +139,20 @@ carbon desktop-shortcut  # Create the Carbon Control Center shortcut with Carbon
 Keep secrets strictly in `.env` (gitignored) or Carbon's encrypted `storage/vault/`:
 - `CARBON_PORT` (Hub port, default `4141`) / `CARBON_HOST` (default `127.0.0.1`)
 - `OLLAMA_BASE_URL` / `OLLAMA_MODEL` (default local model, e.g. `qwen2.5:7b`)
-- `TELEGRAM_BOT_TOKEN` & `TELEGRAM_ADMIN_CHAT_ID`
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_ID` (required), `TELEGRAM_ADMIN_CHAT_ID`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`
+- `CARBON_VAULT_KEY` (optional; otherwise the key lives in `storage/.vault.key`, outside the ciphertext folder)
+- `CARBON_APPROVAL_TIMEOUT_SEC` (approval lifetime, default 180)
+- `CARBON_ALLOW_SHELL_WATCHES=1` (opt in to unattended shell Cron watches — off by default)
+- `CARBON_INHERIT_ENV=1` (give generated child processes the full environment — off by default)
 - Optional cloud keys encrypted cleanly into Vault (`groq`, `google_ai_studio`, `openrouter`, `nvidia_nim`, `n8n`, `supabase`, etc.).
+
+### Security model
+- **Levels:** `request` (every side effect asks), `auto` (default — only critical actions ask), `full` (blanket permission). Switch at runtime from `carbon control` or `POST /api/security/mode`.
+- **Approvals** are real blocking questions: answer them in the floating bar, from the CLI (`/approve <id>`), on Telegram (inline buttons) or via `POST /api/approvals/resolve`. They expire to *denied*.
+- **Rules** (`allow` / `ask` / `deny`) are written by the owner only; the model can read them, never edit them.
+- **Hub authentication:** every state-changing route and the WebSocket require the per-install token in `storage/hub.token` (pages get it as an HttpOnly, SameSite=Strict cookie; scripts send `x-carbon-token`).
+- **Child processes** (shell, Python, third-party MCP servers) receive a scrubbed environment, so provider keys and OAuth tokens are not readable from generated code.
 
 ---
 
