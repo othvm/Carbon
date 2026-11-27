@@ -11,8 +11,12 @@ import {
   type ProviderChunk,
   type ToolCall,
 } from "./providers/index.js";
+import { ingestAttachments, knowledgeBlock, retrieveKnowledge } from "./knowledge.js";
 import { buildUsage } from "./pricing.js";
 import { getTool, toolDefinitions, type ToolRisk } from "./tools.js";
+
+/** Largest tool result replayed into the model context; the full text stays in the step log. */
+const MAX_TOOL_CONTEXT = 12_000;
 
 export interface StartRunInput {
   threadId: string;
@@ -135,12 +139,26 @@ export class RunEngine {
     emit: (event: RunEvent) => void;
   }): Promise<void> {
     const settings = this.store.getSettings();
+    // Attached files land in the workspace knowledge index, so later questions in
+    // this workspace can be answered from excerpts instead of re-reading the disk.
+    if (ctx.attachments.length > 0 && !ctx.incognito) {
+      await ingestAttachments(this.store, ctx.workspaceId, ctx.workspacePath, ctx.attachments).catch(() => undefined);
+    }
+    const knowledge = knowledgeBlock(retrieveKnowledge(this.store, ctx.workspaceId, ctx.text, 5));
     // Tool rows in history have no provider call ids, so replaying them would create
     // orphan tool messages for cloud APIs. Keep the durable user/assistant transcript.
     const history = this.store
-      .listMessages(ctx.threadId, 40)
+      .listMessages(ctx.threadId, 24)
       .filter((m) => m.role === "user" || m.role === "assistant")
-      .map<ChatMessage>((m) => ({ role: m.role as ChatMessage["role"], content: m.content }));
+      .map<ChatMessage>((m, index, list) => ({
+        role: m.role as ChatMessage["role"],
+        // Old turns are context, not evidence: cap them so a long thread does not
+        // keep inflating every prompt. The newest message is always sent whole.
+        content:
+          index === list.length - 1 || m.content.length <= 3000
+            ? m.content
+            : `${m.content.slice(0, 3000)}\n…[trimmed]`,
+      }));
 
     const memory = this.store
       .listMemoriesForWorkspace(ctx.workspaceId, 12)
@@ -157,6 +175,7 @@ export class RunEngine {
           instructions: ctx.instructions,
           commands: ctx.commands,
           memory,
+          knowledge,
         }),
       },
       ...history,
@@ -189,6 +208,7 @@ export class RunEngine {
     }, 120);
 
     let toolsUsed = 0;
+    const seenCalls = new Set<string>();
     const usage = { inputTokens: 0, outputTokens: 0, measured: false };
     let produced = "";
     try {
@@ -276,8 +296,26 @@ export class RunEngine {
 
         for (const call of calls) {
           toolsUsed += 1;
+          const signature = `${call.name}:${JSON.stringify(call.args)}`;
+          // Repeating the exact same call only burns tokens and time; the earlier
+          // result is already in the context the model is looking at.
+          if (seenCalls.has(signature)) {
+            messages.push({
+              role: "tool",
+              tool_name: call.name,
+              tool_call_id: call.id,
+              content: "You already made this exact call; its result is above. Use it instead of repeating.",
+            });
+            continue;
+          }
+          seenCalls.add(signature);
           const output = await this.executeTool(ctx, call);
-          messages.push({ role: "tool", tool_name: call.name, tool_call_id: call.id, content: output });
+          messages.push({
+            role: "tool",
+            tool_name: call.name,
+            tool_call_id: call.id,
+            content: output.length > MAX_TOOL_CONTEXT ? `${output.slice(0, MAX_TOOL_CONTEXT)}\n…[truncated]` : output,
+          });
         }
         if (toolsUsed > 24) break;
       }

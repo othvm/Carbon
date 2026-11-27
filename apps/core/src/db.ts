@@ -23,6 +23,14 @@ import { iso, ulid } from "@carbon/shared";
 
 type Row = Record<string, unknown>;
 
+export interface KnowledgeHit {
+  id: string;
+  source: string;
+  chunkIndex: number;
+  text: string;
+  score: number;
+}
+
 function parseUsage(text: string): RunUsage {
   const fallback: RunUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, estimated: true };
   try {
@@ -271,6 +279,16 @@ export class Store {
         id TEXT PRIMARY KEY, scope TEXT NOT NULL, workspace_id TEXT, thread_id TEXT,
         content TEXT NOT NULL, source TEXT, created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS knowledge_docs (
+        workspace_id TEXT NOT NULL, source TEXT NOT NULL, hash TEXT NOT NULL,
+        chunks INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, source)
+      );
+      CREATE TABLE IF NOT EXISTS knowledge_chunks (
+        id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, source TEXT NOT NULL,
+        chunk_index INTEGER NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_knowledge_workspace ON knowledge_chunks(workspace_id, source);
       CREATE TABLE IF NOT EXISTS artifacts (
         id TEXT PRIMARY KEY, thread_id TEXT, run_id TEXT, name TEXT NOT NULL, kind TEXT NOT NULL,
         path TEXT, size INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
@@ -883,6 +901,66 @@ export class Store {
     return this.db
       .prepare("SELECT * FROM memories WHERE workspace_id = ? OR workspace_id IS NULL ORDER BY created_at DESC LIMIT ?")
       .all(workspaceId, limit) as Array<Record<string, unknown>>;
+  }
+
+  knowledgeDocHash(workspaceId: string, source: string): string | undefined {
+    const row = this.db
+      .prepare("SELECT hash FROM knowledge_docs WHERE workspace_id = ? AND source = ?")
+      .get(workspaceId, source) as Row | undefined;
+    return row ? str(row.hash) : undefined;
+  }
+
+  /** Store a document's chunks, skipping the write when its content is unchanged. */
+  saveKnowledgeDoc(workspaceId: string, source: string, hash: string, chunks: string[]): number {
+    if (this.knowledgeDocHash(workspaceId, source) === hash) return 0;
+    const now = iso();
+    this.db.prepare("DELETE FROM knowledge_chunks WHERE workspace_id = ? AND source = ?").run(workspaceId, source);
+    const insert = this.db.prepare(
+      "INSERT INTO knowledge_chunks (id,workspace_id,source,chunk_index,text,created_at) VALUES (?,?,?,?,?,?)",
+    );
+    chunks.forEach((text, index) => insert.run(ulid(), workspaceId, source, index, text, now));
+    this.db
+      .prepare(
+        "INSERT INTO knowledge_docs (workspace_id,source,hash,chunks,updated_at) VALUES (?,?,?,?,?)" +
+          " ON CONFLICT(workspace_id,source) DO UPDATE SET hash = excluded.hash, chunks = excluded.chunks, updated_at = excluded.updated_at",
+      )
+      .run(workspaceId, source, hash, chunks.length, now);
+    return chunks.length;
+  }
+
+  listKnowledgeChunks(workspaceId: string, limit = 4000): KnowledgeHit[] {
+    const rows = this.db
+      .prepare(
+        "SELECT id, source, chunk_index, text FROM knowledge_chunks WHERE workspace_id = ? ORDER BY source, chunk_index LIMIT ?",
+      )
+      .all(workspaceId, limit) as Row[];
+    return rows.map((row) => ({
+      id: str(row.id),
+      source: str(row.source),
+      chunkIndex: Number(row.chunk_index ?? 0),
+      text: str(row.text),
+      score: 0,
+    }));
+  }
+
+  clearKnowledge(workspaceId: string): number {
+    const before = this.db
+      .prepare("SELECT count(*) AS total FROM knowledge_chunks WHERE workspace_id = ?")
+      .get(workspaceId) as Row;
+    this.db.prepare("DELETE FROM knowledge_chunks WHERE workspace_id = ?").run(workspaceId);
+    this.db.prepare("DELETE FROM knowledge_docs WHERE workspace_id = ?").run(workspaceId);
+    return Number(before.total ?? 0);
+  }
+
+  listKnowledgeDocs(workspaceId: string): Array<{ source: string; chunks: number; updatedAt: string }> {
+    const rows = this.db
+      .prepare("SELECT source, chunks, updated_at FROM knowledge_docs WHERE workspace_id = ? ORDER BY source")
+      .all(workspaceId) as Row[];
+    return rows.map((row) => ({
+      source: str(row.source),
+      chunks: Number(row.chunks ?? 0),
+      updatedAt: str(row.updated_at),
+    }));
   }
 
   addArtifact(input: { name: string; kind: string; path?: string; size?: number; threadId?: string; runId?: string }): void {

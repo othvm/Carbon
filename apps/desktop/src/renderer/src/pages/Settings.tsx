@@ -18,6 +18,49 @@ import { useI18n } from "../i18n";
 
 const gb = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
+function KnowledgePanel() {
+  const { t } = useI18n();
+  const workspaceId = useApp((s) => s.workspaces[0]?.id);
+  const [docs, setDocs] = useState<Array<{ source: string; chunks: number }>>([]);
+  const [busy, setBusy] = useState(false);
+
+  const load = (): void => {
+    if (!workspaceId) return;
+    void apiClient
+      .knowledge(workspaceId)
+      .then((data) => setDocs(data.docs))
+      .catch(() => setDocs([]));
+  };
+
+  useEffect(load, [workspaceId]);
+
+  const clear = async (): Promise<void> => {
+    if (!workspaceId) return;
+    setBusy(true);
+    try {
+      await apiClient.clearKnowledge(workspaceId);
+      load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (docs.length === 0) return <p className="hint">{t("noKnowledge")}</p>;
+
+  return (
+    <>
+      {docs.map((doc) => (
+        <Row key={doc.source} label={doc.source} detail={`${doc.chunks} ${t("chunks")}`} icon="book" />
+      ))}
+      <div className="row-inline" style={{ marginTop: 8 }}>
+        <GlassButton onClick={() => void clear()} disabled={busy}>
+          {busy ? "…" : t("clear")}
+        </GlassButton>
+      </div>
+    </>
+  );
+}
+
 export function Settings() {
   const { t } = useI18n();
   const settings = useApp((s) => s.settings);
@@ -348,6 +391,10 @@ export function Settings() {
 
         <Group title={t("apisGroup")} footer={t("servicesHint")}>
           <ServicesPanel />
+        </Group>
+
+        <Group title={t("knowledgeGroup")} footer={t("knowledgeHint")}>
+          <KnowledgePanel />
         </Group>
 
         <Group title={t("permissionsTitle")}>

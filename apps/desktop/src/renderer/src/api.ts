@@ -194,6 +194,14 @@ export const apiClient = {
       { method: "POST", body: JSON.stringify({ id }) },
     ),
   services: () => api<{ services: ServiceView[] }>("/api/services"),
+  knowledge: (workspaceId: string) =>
+    api<{ docs: Array<{ source: string; chunks: number; updatedAt: string }> }>(
+      `/api/knowledge?workspaceId=${encodeURIComponent(workspaceId)}`,
+    ),
+  clearKnowledge: (workspaceId: string) =>
+    api<{ ok: boolean; removed: number }>(`/api/knowledge?workspaceId=${encodeURIComponent(workspaceId)}`, {
+      method: "DELETE",
+    }),
   patchServices: (services: Record<string, Record<string, string>>) =>
     api<{ services: ServiceView[] }>("/api/services", { method: "PATCH", body: JSON.stringify({ services }) }),
   testService: (id: string) =>

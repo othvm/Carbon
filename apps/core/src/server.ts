@@ -680,6 +680,18 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         json(res, 200, { output });
         return;
       }
+      if (pathname === "/api/knowledge") {
+        const workspaceId = url.searchParams.get("workspaceId") ?? store.listWorkspaces()[0]?.id ?? "";
+        if (req.method === "GET") {
+          json(res, 200, { workspaceId, docs: store.listKnowledgeDocs(workspaceId) });
+          return;
+        }
+        if (req.method === "DELETE") {
+          json(res, 200, { ok: true, removed: store.clearKnowledge(workspaceId) });
+          return;
+        }
+      }
+
       if (req.method === "GET" && pathname === "/api/memories") {
         json(res, 200, store.listMemories());
         return;
