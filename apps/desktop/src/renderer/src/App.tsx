@@ -1,0 +1,292 @@
+import { useEffect, useMemo, useState } from "react";
+import { Icon, SegmentedControl } from "@carbon/ui";
+import { useApp, type Page } from "./store";
+import { useI18n } from "./i18n";
+import { applyAppearance } from "./appearance";
+import { useVoice } from "./voice";
+import { TitleBar } from "./components/TitleBar";
+import { Rail, Sidebar } from "./components/Sidebar";
+import { Composer } from "./components/Composer";
+import { ThreadView } from "./components/ThreadView";
+import { VoiceDock } from "./components/VoiceDock";
+import { Workbench } from "./components/Workbench";
+import { Home } from "./pages/Home";
+import { Library } from "./pages/Library";
+import { Routines } from "./pages/Routines";
+import { Tracking } from "./pages/Tracking";
+import { Skills } from "./pages/Skills";
+import { Projects } from "./pages/Projects";
+import { Settings } from "./pages/Settings";
+
+export default function App() {
+  const { t, dir } = useI18n();
+  const {
+    ready,
+    error,
+    page,
+    sidebarOpen,
+    thread,
+    draftMode,
+    setDraftMode,
+    setMode,
+    voiceMode,
+    setVoiceMode,
+    messages,
+    runStatus,
+    settings,
+    workspaces,
+    init,
+    setPage,
+    newThread,
+    renameThread,
+    send,
+    toast,
+    setToast,
+    patchSettings,
+  } = useApp();
+
+  useEffect(() => {
+    void init();
+  }, [init]);
+
+  useEffect(() => {
+    if (!settings) return;
+    return applyAppearance(settings);
+  }, [settings]);
+
+  const voice = useVoice({
+    enabled: settings?.voice.enabled ?? false,
+    wakeWord: settings?.voice.wakeWord ?? "carbon",
+    language: settings?.voice.language ?? "ar-EG",
+    speakReplies: settings?.voice.speakReplies ?? false,
+    onCommand: (text) => void send(text, []),
+  });
+
+  const lastAssistant = useMemo(() => {
+    const reversed = [...messages].reverse();
+    return reversed.find((message) => message.role === "assistant");
+  }, [messages]);
+
+  useEffect(() => {
+    if (!lastAssistant || !settings?.voice.speakReplies) return;
+    const key = `spoken:${lastAssistant.id}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    voice.speak(lastAssistant.content);
+  }, [lastAssistant, settings?.voice.speakReplies, voice]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.ctrlKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        void newThread(draftMode);
+      }
+      if (event.ctrlKey && event.key === ",") {
+        event.preventDefault();
+        setPage("settings");
+      }
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "e") {
+        event.preventDefault();
+        setPage("tracking");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [newThread, setPage]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast, setToast]);
+
+  const [renaming, setRenaming] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+
+  if (!ready) {
+    return (
+      <div className="boot-screen">
+        <span>{t("loading")}</span>
+      </div>
+    );
+  }
+
+  const titles: Record<Page, string> = {
+    home: t("navHome"),
+    thread: t("carbon"),
+    workspaces: t("navProjects"),
+    library: t("navLibrary"),
+    routines: t("navRoutines"),
+    tracking: t("navTracking"),
+    skills: t("navSkills"),
+    settings: t("navSettings"),
+  };
+
+  const showComposer = page === "home" || page === "thread";
+  const showWorkbench = page === "thread" && thread?.mode === "forge";
+  const workspace = workspaces.find((item) => item.id === thread?.workspaceId);
+  const busy = runStatus === "running" || runStatus === "waiting_approval";
+  const activeTool = useApp.getState().liveTools.find((tool) => tool.running);
+
+  const startTitleRename = (): void => {
+    if (!thread) return;
+    setTitleDraft(thread.title);
+    setRenaming(true);
+  };
+
+  const saveTitle = (): void => {
+    if (thread && titleDraft.trim() && titleDraft.trim() !== thread.title) {
+      void renameThread(thread.id, titleDraft);
+    }
+    setRenaming(false);
+  };
+
+  return (
+    <div className={`app-shell ${sidebarOpen ? "" : "sidebar-collapsed"}`}>
+      <TitleBar />
+      <Rail />
+      {sidebarOpen ? <Sidebar /> : <div />}
+      <main className="main">
+        <header className="main-header">
+          {page === "thread" ? (
+            <button type="button" className="icon-button" onClick={() => setPage("home")} aria-label={t("back")}>
+              <Icon name="chevron" size={15} style={{ transform: dir === "rtl" ? undefined : "rotate(180deg)" }} />
+            </button>
+          ) : null}
+          <div className="main-title">
+            {page === "thread" && renaming ? (
+              <input
+                className="title-rename"
+                dir="auto"
+                value={titleDraft}
+                autoFocus
+                onChange={(event) => setTitleDraft(event.target.value)}
+                onBlur={saveTitle}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") saveTitle();
+                  if (event.key === "Escape") setRenaming(false);
+                }}
+                aria-label={t("rename")}
+              />
+            ) : (
+              <h1 onDoubleClick={startTitleRename}>
+                {page === "thread" ? thread?.title ?? t("navHome") : titles[page]}
+                {page === "thread" ? (
+                  <button
+                    type="button"
+                    className="title-edit"
+                    onClick={startTitleRename}
+                    aria-label={t("rename")}
+                    title={t("rename")}
+                  >
+                    <Icon name="pencil" size={12} />
+                  </button>
+                ) : null}
+              </h1>
+            )}
+            <p>
+              {page === "thread"
+                ? `${workspace?.name ?? "Personal"} · ${thread?.mode === "forge" ? `Forge · ${thread?.subMode}` : "Chat"}`
+                : page === "home"
+                  ? t("subtitle")
+                  : page === "settings"
+                    ? t("settingsSubtitle")
+                    : page === "workspaces"
+                      ? t("workspacesSubtitle")
+                      : page === "routines"
+                        ? t("routinesSubtitle")
+                        : page === "tracking"
+                          ? t("trackingSubtitle")
+                          : page === "library"
+                            ? t("librarySubtitle")
+                            : page === "skills"
+                              ? t("skillsSubtitle")
+                              : "Carbon"}
+            </p>
+          </div>
+          {page === "home" || page === "thread" ? (
+            <div className="header-modes">
+              <SegmentedControl<"chat" | "forge">
+                value={thread?.mode ?? draftMode}
+                onChange={(mode) => (thread ? void setMode(mode) : setDraftMode(mode))}
+                size="sm"
+                options={[
+                  { value: "chat", label: t("chatTitle") },
+                  { value: "forge", label: "Forge" },
+                ]}
+              />
+            </div>
+          ) : null}
+          {page === "thread" ? (
+            <span className={`badge ${busy ? "is-live" : ""}`}>
+              {busy ? (runStatus === "waiting_approval" ? t("waitingApproval") : t("working")) : thread?.permission ?? "ask"}
+            </span>
+          ) : null}
+          <button type="button" className="icon-button" onClick={() => void newThread(draftMode)} aria-label={t("newChat")}>
+            <Icon name="plus" size={16} />
+          </button>
+        </header>
+
+        {error ? (
+          <div className="offline-banner">
+            <Icon name="shield" size={14} />
+            <span>{t("offline")} ({error}). {t("offlineHint")}</span>
+          </div>
+        ) : null}
+
+        <div className="workbench-split">
+          <div className="chat-column">
+            <div className="main-scroll">
+              {page === "home" ? <Home /> : null}
+              {page === "thread" ? <ThreadView /> : null}
+              {page === "workspaces" ? <Projects /> : null}
+              {page === "library" ? <Library /> : null}
+              {page === "routines" ? <Routines /> : null}
+              {page === "tracking" ? <Tracking /> : null}
+              {page === "skills" ? <Skills /> : null}
+              {page === "settings" ? <Settings /> : null}
+            </div>
+
+            {page === "thread" && messages.length === 0 && thread ? (
+              <div className="thread-hint">
+                <span className="quick-chip">
+                  {t("threadNew")}
+                </span>
+              </div>
+            ) : null}
+
+            {showComposer ? <Composer voice={voice} /> : null}
+            {voiceMode ? (
+              <VoiceDock
+                voice={voice}
+                busy={busy}
+                onClose={() => {
+                  setVoiceMode(false);
+                  voice.stop();
+                  if (settings?.voice.enabled) {
+                    void patchSettings({ voice: { ...settings.voice, enabled: false } });
+                  }
+                }}
+                label={
+                  activeTool
+                    ? `${t("working")} ${activeTool.name}…`
+                    : runStatus === "waiting_approval"
+                      ? t("waitingTool")
+                      : t("workingOn")
+                }
+              />
+            ) : null}
+          </div>
+          {showWorkbench ? <Workbench /> : null}
+        </div>
+      </main>
+
+      {toast ? (
+        <button type="button" className="toast" onClick={() => setToast(null)}>
+          <span className="tb-dot" />
+          <span>{toast}</span>
+        </button>
+      ) : null}
+    </div>
+  );
+}

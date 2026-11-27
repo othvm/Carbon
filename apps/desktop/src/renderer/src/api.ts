@@ -1,0 +1,282 @@
+import type {
+  Bootstrap,
+  Channel,
+  CreateRoutineInput,
+  CreateThreadInput,
+  Message,
+  PatchThreadInput,
+  PatchWorkspaceInput,
+  Routine,
+  Run,
+  RunEvent,
+  SearchHit,
+  SendMessageInput,
+  EngineStatus,
+  Settings,
+  Thread,
+  UpsertChannelInput,
+  Workspace,
+} from "@carbon/protocol";
+
+export interface Connection {
+  baseUrl: string;
+  token: string;
+}
+
+let connection: Connection | null = null;
+
+export async function getConnection(): Promise<Connection> {
+  if (connection) return connection;
+  if (window.carbon) {
+    connection = await window.carbon.connection();
+  } else {
+    connection = {
+      baseUrl: import.meta.env.VITE_CORE_URL ?? "http://127.0.0.1:4318",
+      token: import.meta.env.VITE_CORE_TOKEN ?? "dev-token",
+    };
+  }
+  return connection;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const conn = await getConnection();
+  const res = await fetch(`${conn.baseUrl}${path}`, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${conn.token}`,
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body.error) message = body.error;
+    } catch {
+      /* keep default */
+    }
+    throw new Error(message);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export interface ThreadDetail {
+  thread: Thread;
+  messages: Message[];
+  runs: Run[];
+}
+
+export interface BrainProviderView {
+  id: string;
+  label: string;
+  baseUrl: string;
+  api: "openai" | "anthropic";
+  models: string[];
+  model: string;
+  keyCount: number;
+  enabled: boolean;
+  ready: boolean;
+  priority: number;
+  problem: string;
+}
+
+export interface BrainResponse {
+  file: string;
+  providers: BrainProviderView[];
+  chain: string[];
+}
+
+export interface BrainTestResult {
+  ok: boolean;
+  provider: string;
+  model: string;
+  latencyMs: number;
+  sample?: string;
+  error?: string;
+}
+
+export interface ServiceView {
+  id: string;
+  label: string;
+  fields: Array<{ name: string; set: boolean }>;
+  configured: boolean;
+  hint: string;
+}
+
+export interface McpServerView {
+  name: string;
+  source: string;
+  transport: string;
+  command: string;
+  connected: boolean;
+  tools: string[];
+  error?: string;
+}
+
+export const apiClient = {
+  bootstrap: () => api<Bootstrap>("/api/bootstrap"),
+  threads: (workspaceId?: string) =>
+    api<Thread[]>(`/api/threads${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`),
+  thread: (id: string) => api<ThreadDetail>(`/api/threads/${id}`),
+  createThread: (input: CreateThreadInput) =>
+    api<Thread>("/api/threads", { method: "POST", body: JSON.stringify(input) }),
+  patchThread: (id: string, input: PatchThreadInput) =>
+    api<Thread>(`/api/threads/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  deleteThread: (id: string) => api<{ ok: boolean }>(`/api/threads/${id}`, { method: "DELETE" }),
+  rewind: (threadId: string, messageId: string, text: string) =>
+    api<{ runId: string }>(`/api/threads/${threadId}/messages/${messageId}/rewind`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+  uploadAttachment: (input: { workspaceId?: string; name: string; kind: string; data: string }) =>
+    api<{ name: string; kind: string; size: number; path: string }>("/api/attachments", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  attachFolder: (input: { workspaceId?: string; path: string }) =>
+    api<{ name: string; kind: string; size: number; path: string; files: number }>("/api/attachments/folder", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  send: (threadId: string, input: SendMessageInput) =>
+    api<{ runId: string }>(`/api/threads/${threadId}/messages`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  cancel: (runId: string) => api<{ ok: boolean }>(`/api/runs/${runId}/cancel`, { method: "POST" }),
+  approve: (runId: string, approvalId: string, approved: boolean) =>
+    api<{ ok: boolean }>(`/api/runs/${runId}/approvals/${approvalId}`, {
+      method: "POST",
+      body: JSON.stringify({ approved }),
+    }),
+  engine: () => api<EngineStatus>("/api/engine"),
+  cloudModels: (patch: unknown) =>
+    api<{ models: string[] }>("/api/engine/models", { method: "POST", body: JSON.stringify(patch) }),
+  settings: () => api<Settings>("/api/settings"),
+  patchSettings: (patch: unknown) =>
+    api<Settings>("/api/settings", { method: "PATCH", body: JSON.stringify(patch) }),
+  channels: () => api<Channel[]>("/api/channels"),
+  saveChannel: (input: UpsertChannelInput & { id?: string }) =>
+    api<Channel>("/api/channels", { method: "POST", body: JSON.stringify(input) }),
+  testChannel: (id: string) =>
+    api<{ ok: boolean; message: string }>(`/api/channels/${id}/test`, { method: "POST" }),
+  routines: () => api<Routine[]>("/api/routines"),
+  createRoutine: (input: CreateRoutineInput) =>
+    api<Routine>("/api/routines", { method: "POST", body: JSON.stringify(input) }),
+  runRoutine: (id: string) =>
+    api<{ ok: boolean; runId?: string }>(`/api/routines/${id}/run`, { method: "POST" }),
+  deleteRoutine: (id: string) => api<{ ok: boolean }>(`/api/routines/${id}`, { method: "DELETE" }),
+  search: (q: string) => api<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`),
+  tools: () => api<Array<{ name: string; description: string; risk: string }>>("/api/tools"),
+  library: () => api<Array<Record<string, unknown>>>("/api/library"),
+  memories: () => api<Array<Record<string, unknown>>>("/api/memories"),
+  brain: () => api<BrainResponse>("/api/brain"),
+  patchBrain: (
+    providers: Array<{
+      id: string;
+      enabled?: boolean;
+      baseUrl?: string;
+      models?: string[];
+      keys?: string[];
+      priority?: number;
+    }>,
+  ) => api<BrainResponse>("/api/brain", { method: "PATCH", body: JSON.stringify({ providers }) }),
+  testBrain: (id?: string) =>
+    api<BrainTestResult | { results: BrainTestResult[] }>("/api/brain/test", {
+      method: "POST",
+      body: JSON.stringify({ id }),
+    }),
+  syncBrain: (id?: string) =>
+    api<{ results: Array<{ id: string; ok: boolean; count?: number; error?: string }>; providers: BrainProviderView[] }>(
+      "/api/brain/sync",
+      { method: "POST", body: JSON.stringify({ id }) },
+    ),
+  services: () => api<{ services: ServiceView[] }>("/api/services"),
+  patchServices: (services: Record<string, Record<string, string>>) =>
+    api<{ services: ServiceView[] }>("/api/services", { method: "PATCH", body: JSON.stringify({ services }) }),
+  testService: (id: string) =>
+    api<{ ok: boolean; message: string }>("/api/services/test", {
+      method: "POST",
+      body: JSON.stringify({ id }),
+    }),
+  mcp: () => api<{ servers: McpServerView[]; tools: number; initialized: boolean }>("/api/mcp"),
+  connectMcp: (name: string) =>
+    api<{ servers: McpServerView[]; tools: number }>("/api/mcp/connect", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  disconnectMcp: (name: string) =>
+    api<{ servers: McpServerView[]; tools: number }>("/api/mcp/disconnect", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  linkMcp: (target: "claude" | "codex" | "antigravity") =>
+    api<{ ok: boolean; path: string; message: string }>("/api/mcp/link", {
+      method: "POST",
+      body: JSON.stringify({ target }),
+    }),
+  addMemory: (input: { workspaceId?: string; content: string }) =>
+    api<{ ok: boolean }>("/api/memories", { method: "POST", body: JSON.stringify(input) }),
+  runs: () => api<Bootstrap>("/api/bootstrap").then((b) => b.runs),
+  workspaces: () => api<Workspace[]>("/api/workspaces"),
+  createWorkspace: (input: {
+    name: string;
+    path?: string;
+    description?: string;
+    instructions?: string;
+    commands?: string;
+    permission?: "read-only" | "ask" | "auto" | "full";
+    defaultMode?: "chat" | "forge";
+  }) =>
+    api<Workspace>("/api/workspaces", { method: "POST", body: JSON.stringify(input) }),
+  patchWorkspace: (id: string, input: PatchWorkspaceInput) =>
+    api<Workspace>(`/api/workspaces/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  system: () =>
+    api<{
+      version: string;
+      platform: string;
+      node: string;
+      port: number;
+      dataDir: string;
+      workspaceRoot: string;
+      uptime: number;
+      stats: Record<string, number>;
+      channels: Record<string, string>;
+      engine: Settings["engine"]["mode"];
+    }>("/api/system/status"),
+  fsList: (workspaceId: string, path: string) =>
+    api<{ path: string; entries: Array<{ name: string; dir: boolean; size: number }> }>(
+      `/api/fs/list?workspaceId=${encodeURIComponent(workspaceId)}&path=${encodeURIComponent(path)}`,
+    ),
+  fsRead: (workspaceId: string, path: string) =>
+    api<{ path: string; content: string }>(
+      `/api/fs/read?workspaceId=${encodeURIComponent(workspaceId)}&path=${encodeURIComponent(path)}`,
+    ),
+  exec: (workspaceId: string, command: string) =>
+    api<{ output: string }>("/api/terminal/exec", {
+      method: "POST",
+      body: JSON.stringify({ workspaceId, command }),
+    }),
+};
+
+export async function subscribeThread(
+  threadId: string,
+  onEvent: (event: RunEvent) => void,
+  onError?: () => void,
+): Promise<() => void> {
+  const conn = await getConnection();
+  const source = new EventSource(
+    `${conn.baseUrl}/api/threads/${encodeURIComponent(threadId)}/stream?token=${encodeURIComponent(conn.token)}`,
+  );
+  source.onmessage = (event) => {
+    try {
+      onEvent(JSON.parse(event.data) as RunEvent);
+    } catch {
+      /* ignore malformed */
+    }
+  };
+  source.onerror = () => onError?.();
+  return () => source.close();
+}
