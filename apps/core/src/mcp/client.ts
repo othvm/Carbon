@@ -36,7 +36,7 @@ export class McpClient {
       await this.refreshTools();
       return;
     }
-    if (!this.def.command) throw new Error(`${this.def.name}: لا يوجد command أو url`);
+    if (!this.def.command) throw new Error(`${this.def.name}: no command or url`);
 
     await new Promise<void>((resolve, reject) => {
       const isWin = process.platform === "win32";
@@ -47,7 +47,7 @@ export class McpClient {
         shell: isWin,
       });
       this.child = child;
-      const timer = setTimeout(() => reject(new Error(`${this.def.name}: لم يبدأ خلال 20 ثانية`)), 20_000);
+      const timer = setTimeout(() => reject(new Error(`${this.def.name}: did not start within 20 seconds`)), 20_000);
       child.on("error", (error) => {
         clearTimeout(timer);
         reject(new Error(`${this.def.name}: ${error.message}`));
@@ -56,7 +56,7 @@ export class McpClient {
         this.ready = false;
         for (const [id, entry] of this.pending) {
           clearTimeout(entry.timer);
-          entry.reject(new Error(`${this.def.name}: انتهت العملية (${code ?? 0})`));
+          entry.reject(new Error(`${this.def.name}: process exited (${code ?? 0})`));
           this.pending.delete(id);
         }
       });
@@ -112,7 +112,7 @@ export class McpClient {
   }
 
   private write(payload: Record<string, unknown>): void {
-    if (!this.child?.stdin?.writable) throw new Error(`${this.def.name}: stdin غير متاح`);
+    if (!this.child?.stdin?.writable) throw new Error(`${this.def.name}: stdin is unavailable`);
     this.child.stdin.write(`${JSON.stringify(payload)}\n`);
   }
 
@@ -148,7 +148,7 @@ export class McpClient {
             /* keep scanning */
           }
         }
-        throw new Error(`${this.def.name}: لا رد JSON-RPC`);
+        throw new Error(`${this.def.name}: no JSON-RPC response`);
       }
       const parsed = JSON.parse(text) as { result?: unknown; error?: { message?: string } };
       if (parsed.error) throw new Error(parsed.error.message ?? "MCP error");
@@ -157,7 +157,7 @@ export class McpClient {
 
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
-        if (this.pending.delete(id)) reject(new Error(`${this.def.name}: ${method} انتهت المهلة`));
+        if (this.pending.delete(id)) reject(new Error(`${this.def.name}: ${method} timed out`));
       }, 60_000);
       this.pending.set(id, { resolve, reject, timer });
       try {
@@ -184,7 +184,7 @@ export class McpClient {
       .map((item) => item.text ?? "")
       .filter(Boolean)
       .join("\n");
-    if (result?.isError) throw new Error(text || `${this.def.name}/${name} فشل`);
+    if (result?.isError) throw new Error(text || `${this.def.name}/${name} failed`);
     return text || JSON.stringify(result ?? {});
   }
 

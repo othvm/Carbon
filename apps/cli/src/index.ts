@@ -23,7 +23,7 @@ const runtimeFile = path.join(dataDir, "runtime.json");
 
 function runtime(): Runtime {
   if (!existsSync(runtimeFile)) {
-    console.error("النواة لا تعمل: لم أجد runtime.json. شغّل `pnpm dev:core` أو افتح تطبيق Carbon.");
+    console.error("The core is not running: runtime.json was not found. Run `pnpm dev:core` or open the Carbon app.");
     process.exit(1);
   }
   return JSON.parse(readFileSync(runtimeFile, "utf8")) as Runtime;
@@ -44,7 +44,7 @@ async function call<T>(route: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new Error(
-      `النواة لا تستجيب على المنفذ ${port}. شغّل \`pnpm dev:core\` أو افتح تطبيق Carbon ثم أعد المحاولة.`,
+      `The core is not responding on port ${port}. Run \`pnpm dev:core\` or open the Carbon app, then retry.`,
     );
   }
   if (!res.ok) {
@@ -77,7 +77,7 @@ async function cmdStatus(): Promise<void> {
     () => null,
   );
   if (!health) {
-    console.log("النواة لا تستجيب على المنفذ", rt.port, "— شغّل pnpm dev:core أو افتح التطبيق.");
+    console.log("The core is not responding on port", rt.port, "— run pnpm dev:core or open the app.");
     return;
   }
   const data = await bootstrap();
@@ -85,19 +85,19 @@ async function cmdStatus(): Promise<void> {
   console.log(`workspaces ${data.workspaces.length}  ·  threads ${data.stats.threads}  ·  messages ${data.stats.messages}  ·  runs ${data.stats.runs}`);
   const active = data.runs.filter((run) => run.status === "running" || run.status === "waiting_approval");
   if (active.length > 0) {
-    console.log("تشغيلات نشطة:", active.map((run) => `${run.mode}:${run.id.slice(-6)}`).join(", "));
+    console.log("Active runs:", active.map((run) => `${run.mode}:${run.id.slice(-6)}`).join(", "));
   }
 }
 
 async function cmdChat(args: string[]): Promise<void> {
   const text = args.join(" ").trim();
   if (!text) {
-    console.error("اكتب رسالتك: carbon chat \"...\"");
+    console.error("Write your message: carbon chat \"...\"");
     process.exit(1);
   }
   const data = await bootstrap();
   const workspace = data.workspaces[0];
-  if (!workspace) throw new Error("لا توجد مساحة عمل");
+  if (!workspace) throw new Error("No workspace found");
   const thread = await call<{ id: string }>("/api/threads", {
     method: "POST",
     body: JSON.stringify({ workspaceId: workspace.id, mode: "chat", title: text.slice(0, 40) }),
@@ -126,13 +126,13 @@ async function cmdChat(args: string[]): Promise<void> {
       return;
     }
   }
-  console.error("\nانتهت المهلة دون اكتمال التشغيل");
+  console.error("\nTimed out before the run completed");
 }
 
 async function cmdThreads(): Promise<void> {
   const data = await bootstrap();
   if (data.threads.length === 0) {
-    console.log("لا جلسات بعد.");
+    console.log("No threads yet.");
     return;
   }
   table([
@@ -152,11 +152,11 @@ async function cmdRoutines(args: string[]): Promise<void> {
   );
   if (args[0] === "run" && args[1]) {
     const result = await call<{ ok: boolean; runId?: string }>(`/api/routines/${args[1]}/run`, { method: "POST" });
-    console.log(result.ok ? `تم التشغيل ${result.runId}` : "فشل التشغيل");
+    console.log(result.ok ? `Started ${result.runId}` : "The run failed");
     return;
   }
   if (routines.length === 0) {
-    console.log("لا Routines.");
+    console.log("No routines.");
     return;
   }
   table([
@@ -176,7 +176,7 @@ function cmdShortcut(): void {
   const desktop = path.join(homedir(), "Desktop");
   const link = path.join(desktop, "Carbon.lnk");
   if (!existsSync(electron)) {
-    console.error(`لم أجد Electron في ${electron}. شغّل pnpm install أولًا.`);
+    console.error(`Electron was not found at ${electron}. Run pnpm install first.`);
     process.exit(1);
   }
   const script = `
@@ -191,21 +191,21 @@ $S.Save()
 `;
   const encoded = Buffer.from(script, "utf16le").toString("base64");
   execFileSync("powershell.exe", ["-NoProfile", "-EncodedCommand", encoded], { windowsHide: true });
-  console.log(`أُنشئ الاختصار: ${link}`);
+  console.log(`Shortcut created: ${link}`);
 }
 
 function help(): void {
-  console.log(`Carbon CLI — عميل للنواة المحلية (لا نواة مستقلة)
+  console.log(`Carbon CLI — client for the local core (no separate daemon)
 
-الاستخدام:
-  carbon status                 حالة النواة والعدادات
-  carbon chat "نص"              محادثة مع النواة وطباعة الرد
-  carbon threads                آخر الجلسات
-  carbon routines [run <id>]    عرض/تشغيل المهام المجدولة
-  carbon shortcut               إنشاء اختصار سطح المكتب
+Usage:
+  carbon status                core state and counters
+  carbon chat "text"            talk to the core and print the reply
+  carbon threads               recent threads
+  carbon routines [run <id>]   list or run scheduled routines
+  carbon shortcut              create the desktop shortcut
   carbon help
 
-تتصل بـ 127.0.0.1 عبر runtime.json في ${dataDir}.`);
+Talks to 127.0.0.1 using runtime.json in ${dataDir}.`);
 }
 
 async function main(): Promise<void> {
@@ -221,7 +221,7 @@ async function main(): Promise<void> {
     console.log(`127.0.0.1:${rt.port}`);
     return;
   }
-  console.error(`أمر غير معروف: ${command}`);
+  console.error(`Unknown command: ${command}`);
   help();
   process.exitCode = 1;
 }

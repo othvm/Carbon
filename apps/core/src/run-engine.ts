@@ -50,9 +50,9 @@ export class RunEngine {
 
   startRun(input: StartRunInput): { runId: string; done: Promise<void> } {
     const thread = this.store.getThread(input.threadId);
-    if (!thread) throw new Error("الجلسة غير موجودة");
+    if (!thread) throw new Error("Thread not found");
     const workspace = this.store.getWorkspace(thread.workspaceId);
-    if (!workspace) throw new Error("مساحة العمل غير موجودة");
+    if (!workspace) throw new Error("Workspace not found");
 
     const run = this.store.createRun({
       threadId: thread.id,
@@ -69,7 +69,7 @@ export class RunEngine {
     emit({ type: "run.created", runId: run.id, threadId: thread.id, mode: input.mode, at: iso() });
     emit({ type: "run.status", runId: run.id, status: "running", at: iso() });
 
-    if (thread.title === "New chat" || thread.title === "محادثة جديدة") {
+    if (thread.title === "New chat") {
       const title = input.text.trim().slice(0, 48) || "New chat";
       this.store.patchThread(thread.id, { title, mode: input.mode });
       emit({ type: "thread.updated", threadId: thread.id, title, mode: input.mode, at: iso() });
@@ -177,7 +177,7 @@ export class RunEngine {
       provider = undefined;
     }
     if (!provider) {
-      this.finish(ctx, "failed", "لا يوجد مزود متاح");
+      this.finish(ctx, "failed", "No provider available");
       return;
     }
 
@@ -275,7 +275,7 @@ export class RunEngine {
       this.finish(ctx, "succeeded", undefined, provider.id);
     } catch (error) {
       if (error instanceof Cancelled || this.cancelled.get(ctx.runId)) {
-        this.finish(ctx, "cancelled", "أُلغي بواسطة المستخدم");
+        this.finish(ctx, "cancelled", "Cancelled by the user");
       } else {
         const message = error instanceof Error ? error.message : String(error);
         ctx.emit({ type: "error", runId: ctx.runId, message, at: iso() });
@@ -337,21 +337,21 @@ export class RunEngine {
     let ok = false;
 
     if (!spec) {
-      output = `أداة غير معروفة: ${call.name}`;
+      output = `Unknown tool: ${call.name}`;
     } else {
       const risk: ToolRisk = spec.risk;
       const decision = this.decide(ctx.permission, risk);
       if (decision === "deny") {
-        output = `مرفوض: الوضع ${ctx.permission} لا يسمح بأداة ${call.name}.`;
+        output = `Refused: ${ctx.permission} mode does not allow ${call.name}.`;
       } else if (decision === "ask") {
         const approved = await this.requestApproval(ctx, call);
-        if (!approved) output = "رفض المستخدم تنفيذ الأداة.";
+        if (!approved) output = "The user denied the tool.";
         else {
           try {
             output = await spec.execute(call.args, ctx.workspacePath);
             ok = true;
           } catch (error) {
-            output = `فشل: ${error instanceof Error ? error.message : String(error)}`;
+            output = `Failed: ${error instanceof Error ? error.message : String(error)}`;
           }
         }
       } else {
@@ -359,7 +359,7 @@ export class RunEngine {
           output = await spec.execute(call.args, ctx.workspacePath);
           ok = true;
         } catch (error) {
-          output = `فشل: ${error instanceof Error ? error.message : String(error)}`;
+          output = `Failed: ${error instanceof Error ? error.message : String(error)}`;
         }
       }
     }
@@ -410,7 +410,7 @@ export class RunEngine {
     call: ToolCall,
   ): Promise<boolean> {
     const id = ulid();
-    const reason = `الأداة ${call.name} تحتاج موافقة صريحة في هذا الوضع.`;
+    const reason = `Tool ${call.name} requires explicit approval in this mode.`;
     this.store.createApproval({ id, runId: ctx.runId, tool: call.name, input: call.args, reason });
     this.store.setRunStatus(ctx.runId, "waiting_approval");
     ctx.emit({

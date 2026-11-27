@@ -427,7 +427,7 @@ export const useApp = create<State>((set, get) => ({
   runRoutine: async (id) => {
     await apiClient.runRoutine(id);
     await get().refresh();
-    set({ toast: "تم تشغيل الـ Routine" });
+    set({ toast: "Routine started" });
   },
 
   search: async (query) => {

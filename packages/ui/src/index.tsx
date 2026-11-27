@@ -238,12 +238,12 @@ export function Sheet({
 
   return (
     <div className={`sheet-layer ${open ? "is-open" : ""}`} aria-hidden={!open}>
-      <button type="button" className="sheet-scrim" aria-label="إغلاق" onClick={onClose} tabIndex={open ? 0 : -1} />
+      <button type="button" className="sheet-scrim" aria-label="Close" onClick={onClose} tabIndex={open ? 0 : -1} />
       <div className={`sheet ${wide ? "is-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-grabber" />
         <header className="sheet-header">
           <h2>{title}</h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="إغلاق">
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
             <Icon name="close" size={17} />
           </button>
         </header>

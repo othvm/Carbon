@@ -30,17 +30,17 @@ export class EchoProvider implements Provider {
     let reply: string;
     if (toolResults.length > 0) {
       const last = toolResults[toolResults.length - 1]!;
-      reply = `نفّذت الأداة \`${last.tool_name ?? "tool"}\` بنجاح. الناتج خلال أول 400 حرف:\n\n${last.content.slice(0, 400)}`;
+      reply = `Ran \`${last.tool_name ?? "tool"}\` successfully. Output (first 400 chars):\n\n${last.content.slice(0, 400)}`;
     } else {
       const hasAttachments = request.messages.some((m) => m.content.includes("[[attachments]]"));
       reply = [
-        "أنا كربون، أعمل الآن بالمحرك المحلي التجريبي (بدون موديل خارجي).",
+        "I am Carbon, running on the local offline engine (no external model).",
         "",
-        "النواة جاهزة: الجلسات محفوظة في SQLite، والأحداث تُبثّ لحظيًا، والأدوات تمر عبر محرك الصلاحيات.",
+        "The core is ready: sessions persist in SQLite, events stream live, and tools pass the permission engine.",
         "",
-        hasAttachments ? "استلمت المرفقات وسأمرّرها كسياق للجلسة." : "جرّب `@tool fs_list {\"path\":\".\"}` في Forge.",
+        hasAttachments ? "Attachments received and passed to the session as context." : "Try `@tool fs_list {\"path\":\".\"}` in Forge.",
         "",
-        "اختر Ollama أو مزوّد API من الإعدادات ليتحول الرد إلى موديل حقيقي فورًا.",
+        "Choose Ollama or an API provider in Settings to switch to a real model.",
       ].join("\n");
     }
 

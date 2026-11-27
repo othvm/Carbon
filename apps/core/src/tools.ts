@@ -21,7 +21,7 @@ function safeResolve(root: string, target: string): string {
   const resolved = path.resolve(base, target || ".");
   const rel = path.relative(base, resolved);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
-    throw new Error(`المسار خارج مساحة العمل: ${target}`);
+    throw new Error(`Path is outside the workspace: ${target}`);
   }
   return resolved;
 }
@@ -69,7 +69,7 @@ export const TOOLS: ToolSpec[] = [
       const file = safeResolve(root, String(args.path ?? ""));
       const limit = Math.min(Number(args.maxBytes ?? MAX_READ), MAX_READ);
       const info = await stat(file);
-      if (info.isDirectory()) throw new Error("المسار مجلد وليس ملفًا");
+      if (info.isDirectory()) throw new Error("Path is a folder, not a file");
       const buf = await readFile(file);
       return buf.subarray(0, limit).toString("utf8");
     },
@@ -90,7 +90,7 @@ export const TOOLS: ToolSpec[] = [
       const file = safeResolve(root, String(args.path ?? ""));
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, String(args.content ?? ""), "utf8");
-      return `كتب ${Buffer.byteLength(String(args.content ?? ""))} بايت إلى ${path.relative(root, file)}`;
+      return `Wrote ${Buffer.byteLength(String(args.content ?? ""))} bytes to ${path.relative(root, file)}`;
     },
   },
   {
@@ -109,7 +109,7 @@ export const TOOLS: ToolSpec[] = [
       const command = String(args.command ?? "");
       const forbidden = [/format\s+[a-z]:/i, /diskpart/i, /rm\s+-rf\s+[\\/]\s*$/i, /shutdown\b/i];
       if (forbidden.some((pattern) => pattern.test(command))) {
-        throw new Error("الأمر محظور لحماية النظام");
+        throw new Error("Command blocked to protect the system");
       }
       const cwd = safeResolve(root, String(args.cwd ?? "."));
       const isWin = process.platform === "win32";
@@ -125,11 +125,11 @@ export const TOOLS: ToolSpec[] = [
         child.stderr.on("data", append);
         const timer = setTimeout(() => {
           child.kill();
-          resolve(`${out}\n[انتهت المهلة بعد 60 ثانية]`.slice(0, MAX_OUTPUT));
+          resolve(`${out}\n[timed out after 60 seconds]`.slice(0, MAX_OUTPUT));
         }, 60_000);
         child.on("error", (error) => {
           clearTimeout(timer);
-          resolve(`فشل التشغيل: ${error.message}`);
+          resolve(`Execution failed: ${error.message}`);
         });
         child.on("close", (code) => {
           clearTimeout(timer);

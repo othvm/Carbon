@@ -80,7 +80,7 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
     },
     async execute(args) {
       const query = str(args.query).trim();
-      if (!query) throw new Error("query مطلوب");
+      if (!query) throw new Error("query is required");
       const media = str(args.mediaType, "image");
       const limit = Math.min(Number(args.limit ?? 5) || 5, 20);
       const url = `https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=${encodeURIComponent(media)}`;
@@ -88,7 +88,7 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
       if (!result.ok) fail("NASA search", result);
       const data = jsonBody(result) as { collection?: { items?: Array<Record<string, unknown>> } };
       const items = data.collection?.items ?? [];
-      if (items.length === 0) return `لا نتائج لـ ${query}`;
+      if (items.length === 0) return `No results for ${query}`;
       return items
         .slice(0, limit)
         .map((item) => {
@@ -113,7 +113,7 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
     },
     async execute(args) {
       const key = serviceField("linear", "apiKey");
-      if (!key) throw new Error("لا يوجد Linear API key — أضفه من الإعدادات › الاتصالات");
+      if (!key) throw new Error("No Linear API key — add one in Settings › Connections");
       const result = await request("https://api.linear.app/graphql", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: key },
@@ -131,7 +131,7 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
     async execute(args) {
       const key = serviceField("n8n", "apiKey");
       const base = serviceField("n8n", "baseUrl").replace(/\/$/, "");
-      if (!key || !base) throw new Error("n8n غير مهيأ — أضف Base URL و API key");
+      if (!key || !base) throw new Error("n8n is not configured — add a Base URL and API key");
       const limit = Math.min(Number(args.limit ?? 20) || 20, 100);
       const result = await request(`${base}/api/v1/workflows?limit=${limit}`, {
         headers: { "X-N8N-API-KEY": key, "ngrok-skip-browser-warning": "true", accept: "application/json" },
@@ -139,7 +139,7 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
       if (!result.ok) fail("n8n", result);
       const data = jsonBody(result) as { data?: Array<{ id?: string; name?: string; active?: boolean }> };
       const rows = data.data ?? [];
-      if (rows.length === 0) return "لا workflows";
+      if (rows.length === 0) return "No workflows";
       return rows.map((row) => `${row.active ? "●" : "○"} ${row.id}  ${row.name ?? ""}`).join("\n");
     },
   },
@@ -157,9 +157,9 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
     },
     async execute(args) {
       const base = serviceField("n8n", "baseUrl").replace(/\/$/, "");
-      if (!base) throw new Error("n8n غير مهيأ — أضف Base URL");
+      if (!base) throw new Error("n8n is not configured — add a Base URL");
       const webhook = str(args.path).replace(/^\/+/, "");
-      if (!webhook) throw new Error("path مطلوب");
+      if (!webhook) throw new Error("path is required");
       const result = await request(`${base}/webhook/${webhook}`, {
         method: "POST",
         headers: { "content-type": "application/json", "ngrok-skip-browser-warning": "true" },
@@ -182,9 +182,9 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
       const pat = serviceField("supabase", "pat");
       const url = serviceField("supabase", "url");
       const ref = supabaseRef(url);
-      if (!pat || !ref) throw new Error("Supabase غير مهيأ — أضف Personal Access Token و Project URL");
+      if (!pat || !ref) throw new Error("Supabase is not configured — add a Personal Access Token and Project URL");
       const sql = str(args.query).trim();
-      if (!sql) throw new Error("query مطلوبة");
+      if (!sql) throw new Error("query is required");
       const result = await request(`https://api.supabase.com/v1/projects/${ref}/database/query`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${pat}` },
@@ -209,7 +209,7 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
     },
     async execute(args) {
       const token = serviceField("github", "token");
-      if (!token) throw new Error("لا يوجد GitHub token — أضفه من الإعدادات › الاتصالات");
+      if (!token) throw new Error("No GitHub token — add one in Settings › Connections");
       const method = str(args.method, "GET").toUpperCase();
       const apiPath = str(args.path).startsWith("/") ? str(args.path) : `/${str(args.path)}`;
       const result = await request(`https://api.github.com${apiPath}`, {
@@ -238,17 +238,17 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
     async execute(args) {
       const token = serviceField("telegram", "botToken");
       const chatId = str(args.chatId) || serviceField("telegram", "chatId");
-      if (!token) throw new Error("لا يوجد Telegram bot token — أضفه من الإعدادات › الاتصالات");
-      if (!chatId) throw new Error("لا يوجد chat id");
+      if (!token) throw new Error("No Telegram bot token — add one in Settings › Connections");
+      if (!chatId) throw new Error("No chat id");
       const text = str(args.text).slice(0, 4000);
-      if (!text) throw new Error("text مطلوب");
+      if (!text) throw new Error("text is required");
       const result = await request(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ chat_id: chatId, text }),
       });
       if (!result.ok) fail("Telegram", result);
-      return `أُرسلت الرسالة إلى ${chatId}`;
+      return `Message sent to ${chatId}`;
     },
   },
   {
@@ -266,9 +266,9 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
     },
     async execute(args, root) {
       const keys = elevenLabsKeys();
-      if (keys.length === 0) throw new Error("لا يوجد ElevenLabs key — أضفه من الإعدادات › الاتصالات");
+      if (keys.length === 0) throw new Error("No ElevenLabs key — add one in Settings › Connections");
       const text = str(args.text).slice(0, 4800);
-      if (!text.trim()) throw new Error("text مطلوب");
+      if (!text.trim()) throw new Error("text is required");
       // Free ElevenLabs plans reject library voices; an account-specific voice id
       // can be saved in the services file and is used by default.
       const voice = str(args.voiceId) || serviceField("elevenlabs", "voiceId") || "21m00Tcm4TlvDq8ikWAM";
@@ -285,7 +285,7 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
           const detail = (await response.text().catch(() => "")).slice(0, 240);
           if (/paid_plan_required|library voices/i.test(detail)) {
             throw new Error(
-              `ElevenLabs: الخطة الحالية لا تسمح بهذا الصوت (${voice}). احفظ voiceId متاحًا لحسابك في الإعدادات › الاتصالات أو استخدم voiceId آخر.`,
+              `ElevenLabs: the current plan does not allow this voice (${voice}). Save a voiceId available to your account in Settings › Connections or use another voiceId.`,
             );
           }
           lastError = `${response.status} ${detail}`;
@@ -296,9 +296,9 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
         await mkdir(folder, { recursive: true });
         const file = path.join(folder, `carbon-${Date.now()}.mp3`);
         await writeFile(file, buffer);
-        return `الصوت جاهز: ${path.relative(root, file)} (${buffer.length} بايت)`;
+        return `Audio ready: ${path.relative(root, file)} (${buffer.length} bytes)`;
       }
-      throw new Error(`ElevenLabs: فشلت كل المفاتيح — ${lastError}`);
+      throw new Error(`ElevenLabs: every key failed — ${lastError}`);
     },
   },
 ];
@@ -311,12 +311,12 @@ export async function probeService(id: string): Promise<{ ok: boolean; message: 
         timeoutMs: 15_000,
       });
       return result.ok
-        ? { ok: true, message: `NASA متصل — ${(jsonBody(result) as { title?: string }).title ?? ""}` }
+        ? { ok: true, message: `NASA connected — ${(jsonBody(result) as { title?: string }).title ?? ""}` }
         : { ok: false, message: `NASA HTTP ${result.status}` };
     }
     if (id === "linear") {
       const key = serviceField("linear", "apiKey");
-      if (!key) return { ok: false, message: "لا يوجد Linear key" };
+      if (!key) return { ok: false, message: "No Linear key" };
       const result = await request("https://api.linear.app/graphql", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: key },
@@ -327,24 +327,24 @@ export async function probeService(id: string): Promise<{ ok: boolean; message: 
       const data = jsonBody(result) as { data?: { viewer?: { name?: string } }; errors?: unknown };
       return data.errors
         ? { ok: false, message: `Linear: ${JSON.stringify(data.errors).slice(0, 160)}` }
-        : { ok: true, message: `Linear متصل — ${data.data?.viewer?.name ?? "viewer"}` };
+        : { ok: true, message: `Linear connected — ${data.data?.viewer?.name ?? "viewer"}` };
     }
     if (id === "n8n") {
       const key = serviceField("n8n", "apiKey");
       const base = serviceField("n8n", "baseUrl").replace(/\/$/, "");
-      if (!key || !base) return { ok: false, message: "n8n يحتاج Base URL و API key" };
+      if (!key || !base) return { ok: false, message: "n8n needs a Base URL and API key" };
       const result = await request(`${base}/api/v1/workflows?limit=1`, {
         headers: { "X-N8N-API-KEY": key, "ngrok-skip-browser-warning": "true" },
         timeoutMs: 20_000,
       });
       return result.ok
-        ? { ok: true, message: "n8n متصل" }
+        ? { ok: true, message: "n8n connected" }
         : { ok: false, message: `n8n HTTP ${result.status}: ${result.text.slice(0, 120)}` };
     }
     if (id === "supabase") {
       const pat = serviceField("supabase", "pat");
       const url = serviceField("supabase", "url");
-      if (!pat) return { ok: false, message: "Supabase يحتاج Personal Access Token" };
+      if (!pat) return { ok: false, message: "Supabase needs a Personal Access Token" };
       const result = await request("https://api.supabase.com/v1/projects", {
         headers: { authorization: `Bearer ${pat}` },
         timeoutMs: 20_000,
@@ -355,12 +355,12 @@ export async function probeService(id: string): Promise<{ ok: boolean; message: 
       const match = Array.isArray(list) ? list.find((project) => project.id === ref) : undefined;
       return {
         ok: true,
-        message: match ? `Supabase متصل — ${match.name}` : `Supabase متصل (${Array.isArray(list) ? list.length : 0} مشاريع)`,
+        message: match ? `Supabase connected — ${match.name}` : `Supabase connected (${Array.isArray(list) ? list.length : 0} projects)`,
       };
     }
     if (id === "elevenlabs") {
       const keys = elevenLabsKeys();
-      if (keys.length === 0) return { ok: false, message: "لا يوجد ElevenLabs key" };
+      if (keys.length === 0) return { ok: false, message: "No ElevenLabs key" };
       for (const key of keys) {
         const result = await request("https://api.elevenlabs.io/v1/user", {
           headers: { "xi-api-key": key },
@@ -370,10 +370,10 @@ export async function probeService(id: string): Promise<{ ok: boolean; message: 
           const data = jsonBody(result) as { subscription?: { character_count?: number; character_limit?: number } };
           const used = data.subscription?.character_count ?? 0;
           const limit = data.subscription?.character_limit ?? 0;
-          return { ok: true, message: `ElevenLabs متصل — ${used}/${limit} حرف` };
+          return { ok: true, message: `ElevenLabs connected — ${used}/${limit} characters` };
         }
       }
-      return { ok: false, message: "ElevenLabs: فشلت كل المفاتيح" };
+      return { ok: false, message: "ElevenLabs: every key failed" };
     }
     if (id === "github") {
       const token = serviceField("github", "token");
@@ -381,8 +381,8 @@ export async function probeService(id: string): Promise<{ ok: boolean; message: 
         return {
           ok: Boolean(serviceField("github", "clientId")),
           message: serviceField("github", "clientId")
-            ? "OAuth app مسجّل — أضف Personal Token لتفعيل GitHub API"
-            : "لا يوجد GitHub credentials",
+            ? "OAuth app registered — add a personal token to enable the GitHub API"
+            : "No GitHub credentials",
         };
       }
       const result = await request("https://api.github.com/user", {
@@ -390,7 +390,7 @@ export async function probeService(id: string): Promise<{ ok: boolean; message: 
         timeoutMs: 15_000,
       });
       return result.ok
-        ? { ok: true, message: `GitHub متصل — ${(jsonBody(result) as { login?: string }).login ?? ""}` }
+        ? { ok: true, message: `GitHub connected — ${(jsonBody(result) as { login?: string }).login ?? ""}` }
         : { ok: false, message: `GitHub HTTP ${result.status}` };
     }
     if (id === "telegram") {
@@ -399,15 +399,15 @@ export async function probeService(id: string): Promise<{ ok: boolean; message: 
         const chatId = serviceField("telegram", "chatId");
         return {
           ok: false,
-          message: chatId ? `chat id محفوظ (${chatId}) — أضف bot token` : "لا يوجد bot token",
+          message: chatId ? `chat id saved (${chatId}) — add a bot token` : "No bot token",
         };
       }
       const result = await request(`https://api.telegram.org/bot${token}/getMe`, { timeoutMs: 15_000 });
       return result.ok
-        ? { ok: true, message: `Telegram متصل — @${(jsonBody(result) as { result?: { username?: string } }).result?.username ?? ""}` }
+        ? { ok: true, message: `Telegram connected — @${(jsonBody(result) as { result?: { username?: string } }).result?.username ?? ""}` }
         : { ok: false, message: `Telegram HTTP ${result.status}` };
     }
-    return { ok: false, message: `لا اختبار لـ ${id}` };
+    return { ok: false, message: `No test for ${id}` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }

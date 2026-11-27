@@ -27,7 +27,7 @@ export class BrainProviderClient implements Provider {
   }
 
   async *stream(request: ProviderRequest): AsyncGenerator<ProviderChunk> {
-    if (this.candidates.length === 0) throw new Error("Carbon Brain: لا يوجد مزوّد جاهز (مفتاح أو Base URL ناقص).");
+    if (this.candidates.length === 0) throw new Error("Carbon Brain: no provider is ready (missing key or Base URL).");
     const failures: string[] = [];
     for (const candidate of this.candidates) {
       const preset = presetOf(candidate);
@@ -49,6 +49,6 @@ export class BrainProviderClient implements Provider {
         failures.push(`${candidate.provider.label}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    throw new Error(`Carbon Brain: فشل كل المزوّدين — ${failures.join(" · ").slice(0, 600)}`);
+    throw new Error(`Carbon Brain: every provider failed — ${failures.join(" · ").slice(0, 600)}`);
   }
 }

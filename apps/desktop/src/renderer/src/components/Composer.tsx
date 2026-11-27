@@ -104,7 +104,7 @@ export function Composer({ voice }: { voice: VoiceApi }) {
     const added: Attachment[] = [];
     for (const file of list) {
       if (file.size > 100 * 1024 * 1024) {
-        setToast(`${file.name}: أكبر من 100MB`);
+        setToast(`${file.name}: larger than 100MB`);
         continue;
       }
       try {

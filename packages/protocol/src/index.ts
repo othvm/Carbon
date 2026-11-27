@@ -215,7 +215,6 @@ export const ApproveInput = z.object({ approved: z.boolean() });
 /* ------------------------------------------------------------------ */
 
 export const LOCALES = [
-  { id: "ar", label: "العربية", dir: "rtl" },
   { id: "en", label: "English", dir: "ltr" },
   { id: "de", label: "Deutsch", dir: "ltr" },
   { id: "fr", label: "Français", dir: "ltr" },
@@ -226,7 +225,7 @@ export const LOCALES = [
   { id: "tr", label: "Türkçe", dir: "ltr" },
 ] as const;
 export type Locale = (typeof LOCALES)[number]["id"];
-export const LocaleSchema = z.enum(["ar", "en", "de", "fr", "it", "pt", "zh", "ja", "tr"]);
+export const LocaleSchema = z.enum(["en", "de", "fr", "it", "pt", "zh", "ja", "tr"]);
 
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -341,11 +340,10 @@ export interface EngineStatus {
 
 const appearanceDefaults = {
   theme: "system" as const,
-  language: "ar" as const,
+  language: "en" as const,
   motion: "full" as const,
   motionSpeed: 1,
   glass: 64,
-  density: "comfortable" as const,
   sidebarOpen: true,
 };
 
@@ -361,7 +359,7 @@ const permissionDefaults = { defaultMode: "ask" as const };
 const voiceDefaults = {
   enabled: false,
   wakeWord: "carbon",
-  language: "ar-EG",
+  language: "en-US",
   speakReplies: false,
 };
 
@@ -371,11 +369,10 @@ export const SettingsSchema = z.object({
   appearance: z
     .object({
       theme: z.enum(["system", "light", "dark"]).default("system"),
-      language: LocaleSchema.default("ar"),
+      language: LocaleSchema.default("en"),
       motion: z.enum(["full", "reduced"]).default("full"),
       motionSpeed: z.number().min(0.5).max(2).default(1),
       glass: z.number().min(0).max(100).default(64),
-      density: z.enum(["comfortable", "compact"]).default("comfortable"),
       sidebarOpen: z.boolean().default(true),
     })
     .default(appearanceDefaults),
@@ -408,7 +405,7 @@ export const SettingsSchema = z.object({
     .object({
       enabled: z.boolean().default(false),
       wakeWord: z.string().default("carbon"),
-      language: z.string().default("ar-EG"),
+      language: z.string().default("en-US"),
       speakReplies: z.boolean().default(false),
     })
     .default(voiceDefaults),

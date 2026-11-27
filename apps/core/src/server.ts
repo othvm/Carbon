@@ -47,7 +47,7 @@ function resolveInside(root: string, target: string): string {
   const base = path.resolve(root);
   const resolved = path.resolve(base, target || ".");
   const rel = path.relative(base, resolved);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("المسار خارج مساحة العمل");
+  if (rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Path is outside the workspace");
   return resolved;
 }
 
@@ -78,7 +78,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   for await (const chunk of req) {
     const buf = chunk as Buffer;
     size += buf.length;
-    if (size > 150_000_000) throw new Error("الطلب أكبر من الحد المسموح (100MB)");
+    if (size > 150_000_000) throw new Error("Request exceeds the allowed size (100MB)");
     chunks.push(buf);
   }
   if (chunks.length === 0) return {};
@@ -297,7 +297,7 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         }
         const input = (await body(req)) as { text?: string };
         const text = (input.text ?? "").trim();
-        if (!text) throw new Error("النص فارغ");
+        if (!text) throw new Error("Text is empty");
         if (!store.deleteMessagesFrom(threadId, rewindMatch[2]!)) {
           json(res, 404, { error: "message not found" });
           return;
@@ -319,9 +319,9 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
       if (pathname === "/api/attachments/folder" && req.method === "POST") {
         const input = (await body(req)) as { workspaceId?: string; path?: string };
         const raw = (input.path ?? "").trim();
-        if (!raw) throw new Error("مسار المجلد فارغ");
+        if (!raw) throw new Error("Folder path is empty");
         const info = await stat(raw);
-        if (!info.isDirectory()) throw new Error("المسار ليس مجلدًا");
+        if (!info.isDirectory()) throw new Error("Path is not a folder");
         const root = workspaceRootFor(store, input.workspaceId ?? null);
         const relative = path.relative(root, raw);
         const inside = relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
@@ -587,7 +587,7 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
       }
       if (req.method === "POST" && pathname === "/api/services/test") {
         const input = (await body(req)) as { id?: string };
-        if (!input.id) throw new Error("id مطلوب");
+        if (!input.id) throw new Error("id is required");
         json(res, 200, await probeService(input.id));
         return;
       }
@@ -600,7 +600,7 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
       }
       if (req.method === "POST" && pathname === "/api/mcp/connect") {
         const input = (await body(req)) as { name?: string };
-        if (!input.name) throw new Error("name مطلوب");
+        if (!input.name) throw new Error("name is required");
         try {
           await mcpManager.connect(input.name);
         } catch (error) {
@@ -614,7 +614,7 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
       }
       if (req.method === "POST" && pathname === "/api/mcp/disconnect") {
         const input = (await body(req)) as { name?: string };
-        if (!input.name) throw new Error("name مطلوب");
+        if (!input.name) throw new Error("name is required");
         mcpManager.disconnect(input.name);
         const counts = refreshCapabilities();
         json(res, 200, { servers: mcpManager.status(), tools: counts.mcp });
@@ -622,14 +622,14 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
       }
       if (req.method === "POST" && pathname === "/api/mcp/call") {
         const input = (await body(req)) as { server?: string; tool?: string; args?: Record<string, unknown> };
-        if (!input.server || !input.tool) throw new Error("server و tool مطلوبان");
+        if (!input.server || !input.tool) throw new Error("server and tool are required");
         const output = await mcpManager.call(input.server, input.tool, input.args ?? {});
         json(res, 200, { output });
         return;
       }
       if (req.method === "POST" && pathname === "/api/mcp/link") {
         const input = (await body(req)) as { target?: LinkTarget };
-        if (!input.target) throw new Error("target مطلوب");
+        if (!input.target) throw new Error("target is required");
         json(res, 200, linkCarbon(input.target));
         return;
       }
@@ -662,8 +662,8 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         const root = workspaceRootFor(store, url.searchParams.get("workspaceId"));
         const file = resolveInside(root, url.searchParams.get("path") ?? "");
         const info = await stat(file);
-        if (info.isDirectory()) throw new Error("المسار مجلد");
-        if (info.size > 2_000_000) throw new Error("الملف أكبر من 2MB للمعاينة");
+        if (info.isDirectory()) throw new Error("Path is a folder");
+        if (info.size > 2_000_000) throw new Error("File is larger than 2MB for preview");
         json(res, 200, { path: path.relative(root, file), content: await readFile(file, "utf8") });
         return;
       }
@@ -671,10 +671,10 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
       if (req.method === "POST" && pathname === "/api/terminal/exec") {
         const input = (await body(req)) as { workspaceId?: string; command?: string };
         const command = (input.command ?? "").trim();
-        if (!command) throw new Error("الأمر فارغ");
+        if (!command) throw new Error("Command is empty");
         const root = workspaceRootFor(store, input.workspaceId ?? null);
         const tool = getTool("shell_run");
-        if (!tool) throw new Error("shell غير متاح");
+        if (!tool) throw new Error("shell is unavailable");
         const output = await tool.execute({ command }, root);
         store.audit("workbench:exec", command.slice(0, 300));
         json(res, 200, { output });
@@ -687,7 +687,7 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
       if (req.method === "POST" && pathname === "/api/memories") {
         const input = (await body(req)) as { workspaceId?: string; content?: string };
         const content = (input.content ?? "").trim();
-        if (!content) throw new Error("الذاكرة فارغة");
+        if (!content) throw new Error("Memory is empty");
         store.addMemory({
           scope: input.workspaceId ? "workspace" : "global",
           workspaceId: input.workspaceId,

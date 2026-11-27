@@ -63,15 +63,6 @@
   background: rgb(var(--ink) / 0.05);
 }
 
-/* compact density */
-[data-density="compact"] .row {
-  min-height: 38px;
-  padding-block: 4px;
-}
-[data-density="compact"] .msg {
-  padding-block: 6px;
-}
-
 /* settings */
 .settings-subhead {
   margin: 16px 0 6px;

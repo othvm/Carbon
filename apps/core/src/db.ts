@@ -3,6 +3,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   DEFAULT_SETTINGS,
+  LOCALES,
   SettingsSchema,
   type Channel,
   type Message,
@@ -151,6 +152,11 @@ function deepMerge<T>(base: T, patch: unknown): T {
  *  back until the user saves). One shape reaches the rest of the daemon. */
 function normalizeSettings(raw: unknown): Settings {
   const value = isPlainObject(raw) ? { ...raw } : {};
+  const appearance = isPlainObject(value.appearance) ? { ...value.appearance } : {};
+  if (typeof appearance.language === "string" && !LOCALES.some((item) => item.id === appearance.language)) {
+    appearance.language = DEFAULT_SETTINGS.appearance.language;
+  }
+  value.appearance = appearance;
   const previous = isPlainObject(value.provider) ? value.provider : null;
   if (previous && !value.engine) {
     const kind = str(previous.kind, "auto");
@@ -275,7 +281,7 @@ export class Store {
         .run(
           ulid(),
           "Personal",
-          "مساحتك الشخصية الافتراضية",
+          "Your default personal workspace",
           "",
           this.workspacePath(),
           "cube",

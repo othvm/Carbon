@@ -53,7 +53,7 @@ Carbon/
 │   ├── shared/               # ULID, time, small utilities
 │   └── ui/                   # Prism Glass components, iOS primitives, tokens (prism.css)
 ├── scripts/                  # sync-providers · sync-models
-└── docs/                     # plan.md · status.md · architecture.md · assets/
+└── docs/                     # architecture.md · status.md
 ```
 
 Request flow:
@@ -103,7 +103,7 @@ The renderer falls back to `http://127.0.0.1:4318` + `dev-token` outside Electro
 
 ```bash
 node apps/cli/src/index.ts status
-node apps/cli/src/index.ts chat "لخّص حالة المشروع"
+node apps/cli/src/index.ts chat "summarize the project state"
 node apps/cli/src/index.ts threads
 node apps/cli/src/index.ts routines
 ```

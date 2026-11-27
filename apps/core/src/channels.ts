@@ -46,15 +46,15 @@ export class ChannelManager {
 
   async start(channelId: string): Promise<{ ok: boolean; status: string; message?: string }> {
     const channel = this.store.getChannel(channelId);
-    if (!channel) return { ok: false, status: "missing", message: "القناة غير موجودة" };
+    if (!channel) return { ok: false, status: "missing", message: "Channel not found" };
     if (channel.kind !== "telegram") {
       this.store.setChannelStatus(channelId, "unsupported");
-      return { ok: false, status: "unsupported", message: "هذه القناة غير مدعومة بعد" };
+      return { ok: false, status: "unsupported", message: "This channel is not supported yet" };
     }
     const token = channel.config.token?.trim();
     if (!token) {
       this.store.setChannelStatus(channelId, "needs_token");
-      return { ok: false, status: "needs_token", message: "أدخل توكن بوت تيليجرام" };
+      return { ok: false, status: "needs_token", message: "Enter a Telegram bot token" };
     }
 
     const bot = new Bot(token);
@@ -80,16 +80,16 @@ export class ChannelManager {
         if (code && code === fresh.config.pairingCode) {
           const next = [...new Set([...allowed, chatId])].join(",");
           this.store.patchChannelConfig(channelId, { allowedChatIds: next });
-          await ctx.reply("تم اقتران هذه المحادثة بكربون. أرسل رسالتك الآن.");
+          await ctx.reply("This chat is now paired with Carbon. Send your message.");
         } else {
-          await ctx.reply("رمز الاقتران غير صحيح. الرمز ظاهر في Carbon ← الإعدادات ← القنوات.");
+          await ctx.reply("Incorrect pairing code. The code is shown in Carbon → Settings → Channels.");
         }
         return;
       }
 
       if (!allowed.includes(chatId)) {
         await ctx.reply(
-          `هذه المحادثة غير مصرح لها. افتح Carbon ← الإعدادات ← القنوات، ثم أرسل:\n/pair ${fresh.config.pairingCode}`,
+          `This chat is not authorized. Open Carbon → Settings → Channels, then send:\n/pair ${fresh.config.pairingCode}`,
         );
         return;
       }
@@ -98,7 +98,7 @@ export class ChannelManager {
         fresh.workspaceId || this.store.listWorkspaces()[0]?.id || "";
       const workspace = this.store.getWorkspace(workspaceId);
       if (!workspace) {
-        await ctx.reply("لا توجد مساحة عمل مرتبطة بهذه القناة.");
+        await ctx.reply("No workspace is linked to this channel.");
         return;
       }
 
@@ -121,8 +121,8 @@ export class ChannelManager {
       await done;
       const run = this.store.getRun(runId);
       const messages = this.store.listMessages(thread.id).filter((m) => m.role === "assistant");
-      const reply = messages[messages.length - 1]?.content ?? "لم أستطع إنتاج رد.";
-      await ctx.reply(run?.status === "failed" ? `فشل التشغيل: ${run.error ?? "خطأ"}` : reply);
+      const reply = messages[messages.length - 1]?.content ?? "I could not produce a reply.";
+      await ctx.reply(run?.status === "failed" ? `Run failed: ${run.error ?? "error"}` : reply);
       this.store.audit("channel:telegram", `chat ${chatId}`, runId);
     });
 
@@ -145,18 +145,18 @@ export class ChannelManager {
 
   async test(channelId: string): Promise<{ ok: boolean; message: string }> {
     const channel = this.store.getChannel(channelId);
-    if (!channel) return { ok: false, message: "القناة غير موجودة" };
-    if (channel.kind !== "telegram") return { ok: false, message: "غير مدعومة بعد" };
+    if (!channel) return { ok: false, message: "Channel not found" };
+    if (channel.kind !== "telegram") return { ok: false, message: "Not supported yet" };
     const token = channel.config.token?.trim();
-    if (!token) return { ok: false, message: "التوكن فارغ" };
+    if (!token) return { ok: false, message: "Token is empty" };
     try {
       const res = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
         signal: AbortSignal.timeout(8000),
       });
       const json = (await res.json()) as { ok?: boolean; result?: { username?: string }; description?: string };
-      if (!json.ok) return { ok: false, message: json.description ?? "توكن غير صالح" };
+      if (!json.ok) return { ok: false, message: json.description ?? "Invalid token" };
       this.store.setChannelStatus(channelId, channel.enabled ? "ready" : "configured");
-      return { ok: true, message: `متصل بالبوت @${json.result?.username ?? "unknown"}` };
+      return { ok: true, message: `Connected to bot @${json.result?.username ?? "unknown"}` };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
     }

@@ -20,7 +20,7 @@ export function systemPrompt(input: {
   const modeRules =
     input.mode === "forge"
       ? [
-          "MODE: FORGE (الورشة) — you are working a real task.",
+          "MODE: FORGE — you are working a real task.",
           "Work in small verified steps: plan briefly, use tools, then report what changed with evidence.",
           "Only call tools you need. Read before writing. Never fabricate command output.",
         ]

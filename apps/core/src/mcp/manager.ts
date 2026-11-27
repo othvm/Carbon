@@ -33,7 +33,7 @@ export class McpManager {
 
   async connect(name: string): Promise<void> {
     const entry = this.entries.get(name);
-    if (!entry) throw new Error(`MCP server غير معروف: ${name}`);
+    if (!entry) throw new Error(`Unknown MCP server: ${name}`);
     if (entry.client?.connected) return;
     const client = new McpClient(entry.def);
     try {
@@ -93,7 +93,7 @@ export class McpManager {
 
   async call(server: string, tool: string, args: Record<string, unknown>): Promise<string> {
     const entry = this.entries.get(server);
-    if (!entry?.client?.connected) throw new Error(`${server}: غير متصل`);
+    if (!entry?.client?.connected) throw new Error(`${server}: not connected`);
     return entry.client.callTool(tool, args);
   }
 
@@ -134,7 +134,7 @@ export function linkCarbon(target: LinkTarget): { ok: boolean; path: string; mes
     servers.carbon = { type: "stdio", ...server };
     current.mcpServers = servers;
     writeFileSync(file, JSON.stringify(current, null, 2));
-    return { ok: true, path: file, message: "Carbon مضاف إلى ~/.claude.json" };
+    return { ok: true, path: file, message: "Carbon added to ~/.claude.json" };
   }
 
   if (target === "codex") {
@@ -143,13 +143,13 @@ export function linkCarbon(target: LinkTarget): { ok: boolean; path: string; mes
     const file = path.join(dir, "config.toml");
     const current = existsSync(file) ? readFileSync(file, "utf8") : "";
     if (/\[mcp_servers\.carbon\]/.test(current)) {
-      return { ok: true, path: file, message: "Carbon مضاف مسبقًا إلى Codex" };
+      return { ok: true, path: file, message: "Carbon is already added to Codex" };
     }
     const escape = (value: string): string => value.replace(/\\/g, "\\\\");
     const args = entry.args.map((arg) => `"${escape(arg)}"`).join(", ");
     const block = `\n[mcp_servers.carbon]\ncommand = "${escape(entry.command)}"\nargs = [${args}]\n`;
     writeFileSync(file, `${current.replace(/\s*$/, "")}\n${block}`);
-    return { ok: true, path: file, message: "Carbon مضاف إلى ~/.codex/config.toml" };
+    return { ok: true, path: file, message: "Carbon added to ~/.codex/config.toml" };
   }
 
   const file = path.join(homedir(), ".gemini", "antigravity", "mcp_config.json");
@@ -159,5 +159,5 @@ export function linkCarbon(target: LinkTarget): { ok: boolean; path: string; mes
   servers.carbon = server;
   current.mcpServers = servers;
   writeFileSync(file, JSON.stringify(current, null, 2));
-  return { ok: true, path: file, message: "Carbon مضاف إلى Antigravity mcp_config.json" };
+  return { ok: true, path: file, message: "Carbon added to Antigravity mcp_config.json" };
 }

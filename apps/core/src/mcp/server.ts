@@ -63,7 +63,7 @@ export async function runCarbonMcpServer(): Promise<void> {
       const args = (message.params?.arguments as Record<string, unknown>) ?? {};
       const tool = tools.find((item) => item.name === name);
       if (!tool) {
-        write({ jsonrpc: "2.0", id, error: { code: -32602, message: `أداة غير معروفة: ${name}` } });
+        write({ jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown tool: ${name}` } });
         return;
       }
       try {

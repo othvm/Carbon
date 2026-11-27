@@ -164,10 +164,10 @@ export function candidateLabel(candidate: Candidate): string {
 export async function syncProviderModels(id: string): Promise<string[]> {
   const brain = loadBrain();
   const provider = brain.providers.find((item) => item.id === id);
-  if (!provider) throw new Error(`مزوّد غير معروف: ${id}`);
-  if (!provider.baseUrl) throw new Error(`${provider.label}: لا يوجد Base URL`);
+  if (!provider) throw new Error(`Unknown provider: ${id}`);
+  if (!provider.baseUrl) throw new Error(`${provider.label}: no Base URL`);
   const key = provider.keys[0];
-  if (!key) throw new Error(`${provider.label}: لا يوجد مفتاح`);
+  if (!key) throw new Error(`${provider.label}: no key`);
   const base = provider.api === "anthropic" && !provider.baseUrl.endsWith("/v1")
     ? provider.baseUrl
     : provider.baseUrl;
@@ -186,7 +186,7 @@ export async function syncProviderModels(id: string): Promise<string[]> {
     .map((model) => model.trim())
     .filter(Boolean);
   const unique = [...new Set(models)].sort((a, b) => a.localeCompare(b));
-  if (unique.length === 0) throw new Error(`${provider.label}: القائمة فارغة`);
+  if (unique.length === 0) throw new Error(`${provider.label}: the list is empty`);
   saveBrain({
     providers: brain.providers.map((item) => (item.id === id ? { ...item, models: unique } : item)),
   });
@@ -207,7 +207,7 @@ export async function probeProvider(id: string, model?: string): Promise<ProbeRe
   const brain = loadBrain();
   const provider = brain.providers.find((item) => item.id === id);
   const started = Date.now();
-  if (!provider) return { ok: false, provider: id, model: "", latencyMs: 0, error: "مزوّد غير معروف" };
+  if (!provider) return { ok: false, provider: id, model: "", latencyMs: 0, error: "Unknown provider" };
   const target = model || provider.models[0] || "";
   const key = provider.keys[0];
   if (!provider.baseUrl || !key || !target) {
@@ -216,7 +216,7 @@ export async function probeProvider(id: string, model?: string): Promise<ProbeRe
       provider: provider.label,
       model: target,
       latencyMs: 0,
-      error: !provider.baseUrl ? "لا يوجد Base URL" : !key ? "لا يوجد مفتاح" : "لا يوجد موديل",
+      error: !provider.baseUrl ? "No Base URL" : !key ? "No key" : "No model",
     };
   }
   const { OpenAICloudProvider } = await import("./providers/openai.js");

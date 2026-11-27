@@ -144,7 +144,7 @@ export function useVoice(options: VoiceOptions): VoiceApi {
         if (!awakeRef.current) {
           if (wake && lower.includes(wake)) {
             awakeRef.current = true;
-            const stripped = clean.slice(lower.indexOf(wake) + wake.length).replace(/^[\s,،.:]+/, "");
+            const stripped = clean.slice(lower.indexOf(wake) + wake.length).replace(/^[\s,.]+/, "");
             setPhaseBoth("listening");
             if (stripped) {
               optionsRef.current.onCommand(stripped);

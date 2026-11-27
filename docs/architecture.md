@@ -1,7 +1,6 @@
 # Carbon — Architecture
 
-Short, current map of the system. The product plan is [`plan.md`](./plan.md); the current state is
-[`status.md`](./status.md).
+Short, current map of the system. The current state is [`status.md`](./status.md).
 
 ---
 

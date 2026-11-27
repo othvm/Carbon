@@ -1,7 +1,7 @@
 import type { Settings } from "@carbon/protocol";
 import { localeDir } from "./i18n";
 
-/** Applies theme, direction, density and motion to the document root.
+/** Applies theme, direction and motion to the document root.
  *  `system` follows the OS live; glass opacity is recalculated per theme. */
 export function applyAppearance(settings: Settings): () => void {
   const root = document.documentElement;
@@ -13,7 +13,6 @@ export function applyAppearance(settings: Settings): () => void {
     const locale = settings.appearance.language;
     root.dataset.theme = resolved;
     root.dataset.motion = settings.appearance.motion === "reduced" ? "reduced" : "full";
-    root.dataset.density = settings.appearance.density;
     root.lang = locale;
     root.dir = localeDir(locale);
     root.style.setProperty(
