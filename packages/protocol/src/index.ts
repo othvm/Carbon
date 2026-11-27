@@ -215,6 +215,7 @@ export const ApproveInput = z.object({ approved: z.boolean() });
 /* ------------------------------------------------------------------ */
 
 export const LOCALES = [
+  { id: "ar", label: "العربية", dir: "rtl" },
   { id: "en", label: "English", dir: "ltr" },
   { id: "de", label: "Deutsch", dir: "ltr" },
   { id: "fr", label: "Français", dir: "ltr" },
@@ -225,7 +226,7 @@ export const LOCALES = [
   { id: "tr", label: "Türkçe", dir: "ltr" },
 ] as const;
 export type Locale = (typeof LOCALES)[number]["id"];
-export const LocaleSchema = z.enum(["en", "de", "fr", "it", "pt", "zh", "ja", "tr"]);
+export const LocaleSchema = z.enum(["ar", "en", "de", "fr", "it", "pt", "zh", "ja", "tr"]);
 
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
