@@ -2,9 +2,63 @@ import type { Routine, RoutineSchedule } from "@carbon/protocol";
 import type { Store } from "./db.js";
 import type { RunEngine } from "./run-engine.js";
 
+const cronField = (text: string, min: number, max: number): number[] => {
+  const values = new Set<number>();
+  for (const part of text.split(",")) {
+    const stepMatch = part.match(/^(\*|\d+(?:-\d+)?)\/(\d+)$/);
+    const rangeText = stepMatch ? stepMatch[1]! : part;
+    const step = stepMatch ? Number(stepMatch[2]) : 1;
+    let start = min;
+    let end = max;
+    if (rangeText !== "*") {
+      const [a, b] = rangeText.split("-").map(Number);
+      start = a ?? min;
+      end = b ?? a ?? max;
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || step < 1) {
+      throw new Error(`Invalid cron field: ${text}`);
+    }
+    for (let value = start; value <= end; value += step) {
+      if (value >= min && value <= max) values.add(value);
+    }
+  }
+  if (values.size === 0) throw new Error(`Invalid cron field: ${text}`);
+  return [...values].sort((a, b) => a - b);
+};
+
+/** Next matching minute for a standard five-field cron expression. */
+export function nextCron(expression: string, from = new Date()): Date {
+  const parts = expression.trim().split(/\s+/);
+  if (parts.length !== 5) throw new Error("A cron expression needs five fields: minute hour day month weekday");
+  const minutes = cronField(parts[0]!, 0, 59);
+  const hours = cronField(parts[1]!, 0, 23);
+  const days = cronField(parts[2]!, 1, 31);
+  const months = cronField(parts[3]!, 1, 12);
+  const weekdays = cronField(parts[4]!, 0, 6);
+  const cursor = new Date(from);
+  cursor.setSeconds(0, 0);
+  cursor.setMinutes(cursor.getMinutes() + 1);
+  for (let step = 0; step < 60 * 24 * 366; step += 1) {
+    if (
+      minutes.includes(cursor.getMinutes()) &&
+      hours.includes(cursor.getHours()) &&
+      days.includes(cursor.getDate()) &&
+      months.includes(cursor.getMonth() + 1) &&
+      weekdays.includes(cursor.getDay())
+    ) {
+      return new Date(cursor);
+    }
+    cursor.setMinutes(cursor.getMinutes() + 1);
+  }
+  throw new Error("Cron expression never matches within the next year");
+}
+
 export function nextRun(schedule: RoutineSchedule, from = new Date()): Date {
   if (schedule.kind === "interval") {
     return new Date(from.getTime() + schedule.minutes * 60_000);
+  }
+  if (schedule.kind === "cron") {
+    return nextCron(schedule.expression, from);
   }
   const [hour, minute] = schedule.time.split(":").map(Number);
   const next = new Date(from);

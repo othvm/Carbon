@@ -15,6 +15,7 @@ export function Routines() {
   const [kind, setKind] = useState<RoutineSchedule["kind"]>("daily");
   const [time, setTime] = useState("08:00");
   const [minutes, setMinutes] = useState(60);
+  const [expression, setExpression] = useState("0 9 * * *");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,7 +35,11 @@ export function Routines() {
     setError(null);
     try {
       const schedule: RoutineSchedule =
-        kind === "interval" ? { kind: "interval", minutes } : { kind: "daily", time };
+        kind === "interval"
+          ? { kind: "interval", minutes }
+          : kind === "cron"
+            ? { kind: "cron", expression: expression.trim() }
+            : { kind: "daily", time };
       await apiClient.createRoutine({
         name: name.trim(),
         prompt: prompt.trim(),
@@ -84,9 +89,11 @@ export function Routines() {
               <span>
                 {routine.schedule.kind === "interval"
                   ? `${routine.schedule.minutes} min`
-                  : routine.schedule.kind === "daily"
-                    ? `${t("daily")} ${routine.schedule.time}`
-                    : t("weekly")}{" "}
+                  : routine.schedule.kind === "cron"
+                    ? `${t("cron")} ${routine.schedule.expression}`
+                    : routine.schedule.kind === "daily"
+                      ? `${t("daily")} ${routine.schedule.time}`
+                      : t("weekly")}{" "}
                 · {routine.nextRunAt ? new Date(routine.nextRunAt).toLocaleString(dateLocale(locale)) : t("notScheduled")}
               </span>
             </span>
@@ -131,12 +138,26 @@ export function Routines() {
             <GlassButton variant={kind === "interval" ? "primary" : "default"} onClick={() => setKind("interval")}>
               {t("interval")}
             </GlassButton>
+            <GlassButton variant={kind === "cron" ? "primary" : "default"} onClick={() => setKind("cron")}>
+              {t("cron")}
+            </GlassButton>
           </div>
         </div>
         {kind === "daily" ? (
           <div className="field">
             <label>{t("time")}</label>
             <input className="text-input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          </div>
+        ) : kind === "cron" ? (
+          <div className="field">
+            <label>{t("cronExpression")}</label>
+            <input
+              className="text-input"
+              dir="ltr"
+              value={expression}
+              placeholder="minute hour day month weekday"
+              onChange={(e) => setExpression(e.target.value)}
+            />
           </div>
         ) : (
           <div className="field">

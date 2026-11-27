@@ -407,6 +407,37 @@ export async function probeService(id: string): Promise<{ ok: boolean; message: 
         ? { ok: true, message: `Telegram connected — @${(jsonBody(result) as { result?: { username?: string } }).result?.username ?? ""}` }
         : { ok: false, message: `Telegram HTTP ${result.status}` };
     }
+    if (id === "google") {
+      const clientId = serviceField("google", "clientId");
+      const clientSecret = serviceField("google", "clientSecret");
+      const refreshToken = serviceField("google", "refreshToken");
+      if (!clientId || !clientSecret) {
+        return { ok: false, message: "Google needs an OAuth client id and secret" };
+      }
+      if (!refreshToken) {
+        return { ok: false, message: "Google OAuth app registered — add a refresh token to finish the flow" };
+      }
+      const result = await request("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          refresh_token: refreshToken,
+          grant_type: "refresh_token",
+        }),
+        timeoutMs: 15_000,
+      });
+      if (!result.ok) return { ok: false, message: `Google OAuth HTTP ${result.status}` };
+      const token = (jsonBody(result) as { access_token?: string }).access_token;
+      if (!token) return { ok: false, message: "Google OAuth returned no access token" };
+      const who = await request("https://www.googleapis.com/oauth2/v3/userinfo", {
+        headers: { authorization: `Bearer ${token}` },
+        timeoutMs: 15_000,
+      });
+      const email = who.ok ? ((jsonBody(who) as { email?: string }).email ?? "") : "";
+      return { ok: true, message: email ? `Google connected — ${email}` : "Google connected" };
+    }
     return { ok: false, message: `No test for ${id}` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };

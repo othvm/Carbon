@@ -140,7 +140,7 @@ async function cmdThreads(): Promise<void> {
     ...data.threads.slice(0, 25).map((thread) => [
       thread.mode,
       thread.title.slice(0, 40),
-      new Date(thread.updatedAt).toLocaleString("ar-EG"),
+      new Date(thread.updatedAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }),
       thread.id.slice(-8),
     ]),
   ]);
@@ -164,7 +164,7 @@ async function cmdRoutines(args: string[]): Promise<void> {
     ...routines.map((routine) => [
       routine.name,
       String(routine.enabled),
-      routine.nextRunAt ? new Date(routine.nextRunAt).toLocaleString("ar-EG") : "-",
+      routine.nextRunAt ? new Date(routine.nextRunAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "-",
       routine.id.slice(-8),
     ]),
   ]);

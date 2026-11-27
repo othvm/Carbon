@@ -31,7 +31,11 @@ const ENV_FALLBACK: Record<string, Record<string, string[]>> = {
   },
   nasa: { apiKey: ["NASA_API_KEY"] },
   linear: { apiKey: ["LINEAR_API_KEY"] },
-  google: { clientId: ["GOOGLE_CLIENT_ID"], clientSecret: ["GOOGLE_CLIENT_SECRET"] },
+  google: {
+    clientId: ["GOOGLE_CLIENT_ID"],
+    clientSecret: ["GOOGLE_CLIENT_SECRET"],
+    refreshToken: ["GOOGLE_REFRESH_TOKEN"],
+  },
 };
 
 export function loadServices(): Record<string, ServiceRecord> {

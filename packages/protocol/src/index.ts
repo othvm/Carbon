@@ -449,6 +449,7 @@ export const RoutineScheduleSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("interval"), minutes: z.number().min(1).max(10080) }),
   z.object({ kind: z.literal("daily"), time: z.string().regex(/^\d{2}:\d{2}$/) }),
   z.object({ kind: z.literal("weekly"), day: z.number().min(0).max(6), time: z.string() }),
+  z.object({ kind: z.literal("cron"), expression: z.string().min(9).max(120) }),
 ]);
 export type RoutineSchedule = z.infer<typeof RoutineScheduleSchema>;
 
