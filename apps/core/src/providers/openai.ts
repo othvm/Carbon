@@ -12,6 +12,7 @@ interface StreamPayload {
     delta?: { content?: string; tool_calls?: DeltaToolCall[] };
     finish_reason?: string | null;
   }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
   error?: { message?: string };
 }
 
@@ -80,6 +81,7 @@ export class OpenAICloudProvider implements Provider {
             model: request.model || this.model,
             messages: toOpenAIMessages(request.messages),
             stream: true,
+            stream_options: { include_usage: true },
             temperature: request.temperature,
             ...(request.tools.length > 0 ? { tools: toOpenAITools(request), tool_choice: "auto" } : {}),
           }),
@@ -135,6 +137,15 @@ export class OpenAICloudProvider implements Provider {
           continue;
         }
         if (chunk.error?.message) throw new Error(chunk.error.message);
+        if (chunk.usage && (chunk.usage.prompt_tokens || chunk.usage.completion_tokens)) {
+          yield {
+            type: "usage",
+            usage: {
+              inputTokens: chunk.usage.prompt_tokens ?? 0,
+              outputTokens: chunk.usage.completion_tokens ?? 0,
+            },
+          };
+        }
         const choice = chunk.choices?.[0];
         if (choice?.delta?.content) yield { type: "text", text: choice.delta.content };
         for (const part of choice?.delta?.tool_calls ?? []) {

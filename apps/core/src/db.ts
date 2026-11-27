@@ -13,6 +13,7 @@ import {
   type RoutineSchedule,
   type Run,
   type RunStatus,
+  type RunUsage,
   type Settings,
   type SubMode,
   type Thread,
@@ -21,6 +22,26 @@ import {
 import { iso, ulid } from "@carbon/shared";
 
 type Row = Record<string, unknown>;
+
+function parseUsage(text: string): RunUsage {
+  const fallback: RunUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, estimated: true };
+  try {
+    const parsed = JSON.parse(text) as Partial<RunUsage>;
+    const inputTokens = Number(parsed.inputTokens ?? 0);
+    const outputTokens = Number(parsed.outputTokens ?? 0);
+    if (!Number.isFinite(inputTokens) || !Number.isFinite(outputTokens)) return fallback;
+    return {
+      inputTokens,
+      outputTokens,
+      totalTokens: Number(parsed.totalTokens ?? inputTokens + outputTokens),
+      ...(typeof parsed.costUsd === "number" ? { costUsd: parsed.costUsd } : {}),
+      ...(parsed.model ? { model: String(parsed.model) } : {}),
+      estimated: parsed.estimated !== false,
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
 const num = (v: unknown, fallback = 0): number => (typeof v === "number" ? v : fallback);
@@ -87,6 +108,7 @@ function toRun(r: Row): Run {
     status: str(r.status, "queued") as RunStatus,
     ...(r.error ? { error: str(r.error) } : {}),
     ...(r.provider ? { provider: str(r.provider) } : {}),
+    ...(r.usage ? { usage: parseUsage(str(r.usage)) } : {}),
     startedAt: str(r.started_at),
     ...(r.ended_at ? { endedAt: str(r.ended_at) } : {}),
   };
@@ -622,6 +644,10 @@ export class Store {
       )
       .run(run.id, run.threadId, run.workspaceId, run.mode, run.subMode, run.status, run.startedAt);
     return run;
+  }
+
+  setRunUsage(id: string, usage: RunUsage): void {
+    this.db.prepare("UPDATE runs SET usage = ? WHERE id = ?").run(JSON.stringify(usage), id);
   }
 
   setRunStatus(id: string, status: RunStatus, extra?: { error?: string; provider?: string }): void {

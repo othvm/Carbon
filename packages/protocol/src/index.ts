@@ -90,6 +90,18 @@ export interface Message {
   createdAt: string;
 }
 
+export interface RunUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  /** Estimated spend in US dollars; absent when no price is known for the model. */
+  costUsd?: number;
+  /** Model or provider chain the tokens were spent on. */
+  model?: string;
+  /** True when the provider reported no usage and the numbers were estimated. */
+  estimated: boolean;
+}
+
 export interface Run {
   id: string;
   threadId: string;
@@ -99,6 +111,7 @@ export interface Run {
   status: RunStatus;
   error?: string;
   provider?: string;
+  usage?: RunUsage;
   startedAt: string;
   endedAt?: string;
 }

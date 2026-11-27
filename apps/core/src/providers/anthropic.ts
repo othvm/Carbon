@@ -4,6 +4,8 @@ import type { ChatMessage, Provider, ProviderChunk, ProviderRequest } from "./ty
 interface AnthropicEvent {
   type?: string;
   index?: number;
+  message?: { usage?: { input_tokens?: number; output_tokens?: number } };
+  usage?: { input_tokens?: number; output_tokens?: number };
   content_block?: { type?: string; id?: string; name?: string };
   delta?: { type?: string; text?: string; partial_json?: string };
   error?: { message?: string };
@@ -143,6 +145,13 @@ export class AnthropicProvider implements Provider {
           continue;
         }
         if (event.error?.message) throw new Error(event.error.message);
+        const reported = event.type === "message_start" ? event.message?.usage : event.usage;
+        if (reported && (reported.input_tokens || reported.output_tokens)) {
+          yield {
+            type: "usage",
+            usage: { inputTokens: reported.input_tokens ?? 0, outputTokens: reported.output_tokens ?? 0 },
+          };
+        }
         const index = event.index ?? 0;
         if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
           calls.set(index, {

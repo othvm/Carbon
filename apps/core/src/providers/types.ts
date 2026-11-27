@@ -21,6 +21,7 @@ export interface ToolDefinition {
 export type ProviderChunk =
   | { type: "text"; text: string }
   | { type: "tool_call"; call: ToolCall }
+  | { type: "usage"; usage: { inputTokens: number; outputTokens: number } }
   | { type: "done" };
 
 export interface ProviderRequest {

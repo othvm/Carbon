@@ -34,6 +34,11 @@ export function Tracking() {
           const duration = run.endedAt
             ? Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000)
             : Math.round((Date.now() - Date.parse(run.startedAt)) / 1000);
+          const usage = run.usage;
+          const tokens = usage
+            ? `${usage.estimated ? "≈" : ""}${usage.totalTokens.toLocaleString(dateLocale(locale))} ${t("tokens")}`
+            : null;
+          const cost = usage?.costUsd === undefined ? "" : ` · $${usage.costUsd.toFixed(4)}`;
           return (
             <button key={run.id} type="button" className="list-card" onClick={() => void openThread(run.threadId)}>
               <span className="workspace-glyph">
@@ -45,6 +50,7 @@ export function Tracking() {
                 </strong>
                 <span>
                   {new Date(run.startedAt).toLocaleString(dateLocale(locale))} · {duration}s
+                  {tokens ? ` · ${tokens}${cost}` : ""}
                 </span>
               </span>
               <Badge tone={run.status === "running" ? "live" : run.status === "succeeded" ? "ok" : "neutral"}>

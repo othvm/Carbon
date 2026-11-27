@@ -1,4 +1,4 @@
-import type { Attachment, Mode, PermissionMode, RunEvent, SubMode } from "@carbon/protocol";
+import type { Attachment, Mode, PermissionMode, RunEvent, RunUsage, SubMode } from "@carbon/protocol";
 import { iso, ulid } from "@carbon/shared";
 import type { Bus } from "./bus.js";
 import { config } from "./config.js";
@@ -11,6 +11,7 @@ import {
   type ProviderChunk,
   type ToolCall,
 } from "./providers/index.js";
+import { buildUsage } from "./pricing.js";
 import { getTool, toolDefinitions, type ToolRisk } from "./tools.js";
 
 export interface StartRunInput {
@@ -188,6 +189,8 @@ export class RunEngine {
     }, 120);
 
     let toolsUsed = 0;
+    const usage = { inputTokens: 0, outputTokens: 0, measured: false };
+    let produced = "";
     try {
       for (let iteration = 0; iteration < 6; iteration++) {
         if (this.cancelled.get(ctx.runId)) throw new Cancelled();
@@ -206,6 +209,12 @@ export class RunEngine {
             signal: controller.signal,
           })) {
             if (this.cancelled.get(ctx.runId)) throw new Cancelled();
+            if (chunk.type === "usage") {
+              usage.inputTokens = Math.max(usage.inputTokens, chunk.usage.inputTokens);
+              usage.outputTokens += chunk.usage.outputTokens;
+              usage.measured = true;
+              continue;
+            }
             this.handleChunk(chunk, {
               messageId,
               calls,
@@ -217,6 +226,7 @@ export class RunEngine {
               },
               onText: (delta) => {
                 text += delta;
+                produced += delta;
                 ctx.emit({ type: "message.delta", runId: ctx.runId, messageId, text: delta, at: iso() });
               },
             });
@@ -272,19 +282,39 @@ export class RunEngine {
         if (toolsUsed > 24) break;
       }
 
-      this.finish(ctx, "succeeded", undefined, provider.id);
+      this.finish(ctx, "succeeded", undefined, provider.id, this.summarizeUsage(usage, messages, produced, provider));
     } catch (error) {
       if (error instanceof Cancelled || this.cancelled.get(ctx.runId)) {
-        this.finish(ctx, "cancelled", "Cancelled by the user");
+        this.finish(ctx, "cancelled", "Cancelled by the user", undefined, this.summarizeUsage(usage, messages, produced, provider));
       } else {
         const message = error instanceof Error ? error.message : String(error);
         ctx.emit({ type: "error", runId: ctx.runId, message, at: iso() });
-        this.finish(ctx, "failed", message, provider.id);
+        this.finish(ctx, "failed", message, provider.id, this.summarizeUsage(usage, messages, produced, provider));
       }
     } finally {
       clearInterval(cancellationWatch);
       this.cancelled.delete(ctx.runId);
     }
+  }
+
+  /** Provider-reported usage when the API sent it; a character-based estimate otherwise. */
+  private summarizeUsage(
+    usage: { inputTokens: number; outputTokens: number; measured: boolean },
+    messages: ChatMessage[],
+    produced: string,
+    provider: Provider,
+  ): RunUsage {
+    const estimate = (text: string): number => (text.length === 0 ? 0 : Math.max(1, Math.ceil(text.length / 4)));
+    const inputTokens = usage.measured
+      ? usage.inputTokens
+      : messages.reduce((sum, message) => sum + estimate(message.content), 0);
+    const outputTokens = usage.measured ? usage.outputTokens : estimate(produced);
+    return buildUsage({
+      inputTokens,
+      outputTokens,
+      model: provider.model || provider.id,
+      estimated: !usage.measured,
+    });
   }
 
   private handleChunk(
@@ -439,7 +469,9 @@ export class RunEngine {
     status: "succeeded" | "failed" | "cancelled",
     error?: string,
     provider?: string,
+    usage?: RunUsage,
   ): void {
+    if (usage) this.store.setRunUsage(ctx.runId, usage);
     this.store.setRunStatus(ctx.runId, status, { ...(error ? { error } : {}), ...(provider ? { provider } : {}) });
     ctx.emit({ type: "run.status", runId: ctx.runId, status, ...(error ? { detail: error } : {}), at: iso() });
   }
