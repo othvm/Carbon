@@ -16,11 +16,12 @@ Honest snapshot of what exists in `apps/` today. Anything not listed here is not
 | Services | Linear, NASA, n8n, Supabase, GitHub, Telegram, ElevenLabs with per-service keys and probes |
 | MCP | discovery from Claude Code / Codex / Antigravity, connection manager, Carbon as an MCP server |
 | Workbench | file explorer, file preview, command runner |
-| Routines | interval/daily/weekly schedule, run-now, history |
-| Tracking | live run list with status, provider and duration |
+| Routines | interval/daily/weekly/cron schedules, run-now, history |
+| Tracking | live run list with status, provider, duration, token counts and estimated cost |
+| Knowledge | attached files/folders chunked into a per-workspace BM25 index, cited excerpts in the prompt, list and clear in Settings |
 | Library | artifacts from tool runs |
 | Channels | Telegram adapter with allowlist and pairing, configured in Settings |
-| Desktop | Electron shell, Prism Glass, 9 languages with RTL, Auto/Light/Dark, motion controls |
+| Desktop | Electron shell, Monolith identity, 9 languages with RTL, Auto/Light/Dark, motion controls |
 | Quick Bar | separate always-on-top window on `Ctrl+Shift+Space` |
 | Voice | in-app waveform, mic input, wake word and speech synthesis via Web Speech |
 | CLI | status, chat, threads, routines, shortcut |
@@ -30,10 +31,10 @@ Honest snapshot of what exists in `apps/` today. Anything not listed here is not
 ## Not implemented yet
 
 - Persistent PTY tabs, Monaco editor and diff panels in the workbench.
-- Knowledge ingestion and indexing (documents, PDFs, web) with citations.
+- PDF/image knowledge ingestion and web crawling (text files only today).
 - Local voice stack (offline STT/wake word/TTS) replacing Web Speech.
 - Channel adapters beyond Telegram.
-- Run replay, step steering, checkpoints and cost ledger in Tracking.
+- Run replay, step steering and checkpoints in Tracking.
 - Installers and packaging.
 
 ---

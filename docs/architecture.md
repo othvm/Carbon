@@ -15,7 +15,7 @@ Three apps, three packages, one daemon.
 | `apps/cli` | Terminal client for the same HTTP API | — |
 | `packages/protocol` | Zod request/response contracts and event types | — |
 | `packages/shared` | ULID, time helpers, small pure utilities | — |
-| `packages/ui` | Prism Glass components, iOS primitives, design tokens | — |
+| `packages/ui` | Monolith components (monochrome surfaces, white accent), design tokens, light/dark themes | `docs/design.md` |
 
 The renderer never touches the filesystem, the database or a provider key. It speaks HTTP + SSE to
 `127.0.0.1` with a bearer token supplied by the Electron main process.

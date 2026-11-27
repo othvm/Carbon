@@ -9,6 +9,9 @@ export function Home() {
 
   return (
     <div className="home-clean">
+      <div className="home-ghost" aria-hidden="true">
+        Carbon
+      </div>
       {threads.length > 0 ? (
         <section className="home-recent">
           <h3>{t("continue")}</h3>

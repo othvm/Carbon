@@ -20,7 +20,7 @@ export function applyAppearance(settings: Settings): () => void {
       settings.appearance.motion === "reduced" ? "0.001" : String(1 / settings.appearance.motionSpeed),
     );
 
-    const base = resolved === "light" ? "255 255 255" : "14 15 19";
+    const base = resolved === "light" ? "255 255 255" : "18 18 20";
     const alpha = 0.3 + (settings.appearance.glass / 100) * 0.46;
     root.style.setProperty("--glass-surface", `rgb(${base} / ${alpha.toFixed(3)})`);
     root.style.setProperty("--glass-surface-strong", `rgb(${base} / ${Math.min(0.98, alpha + 0.22).toFixed(3)})`);
