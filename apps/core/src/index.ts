@@ -8,14 +8,16 @@ import { RunEngine } from "./run-engine.js";
 import { mcpManager } from "./mcp/manager.js";
 import { RoutineScheduler } from "./routines.js";
 import { createCarbonServer } from "./server.js";
+import { TerminalManager } from "./terminal.js";
 
 const store = new Store(config.dbFile);
 const bus = new Bus();
 const engine = new RunEngine(store, bus);
 const channels = new ChannelManager(store, engine);
 const routines = new RoutineScheduler(store, engine);
+const terminals = new TerminalManager();
 
-const server = createCarbonServer({ store, bus, engine, channels, routines });
+const server = createCarbonServer({ store, bus, engine, channels, routines, terminals });
 
 server.listen(config.port, config.host, () => {
   writeRuntime({ port: config.port, token: config.token, pid: process.pid });
@@ -54,6 +56,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   console.log(`[carbon-core] shutting down (${signal})`);
   routines.stop();
+  terminals.closeAll();
   await channels.stopAll();
   try {
     const current = JSON.parse(readFileSync(runtimeFile, "utf8")) as { pid?: number };

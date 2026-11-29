@@ -36,6 +36,7 @@ import { saveServices, serviceViews } from "./services.js";
 import { linkCarbon, mcpManager, type LinkTarget } from "./mcp/manager.js";
 import type { RoutineScheduler } from "./routines.js";
 import { nextRun } from "./routines.js";
+import type { TerminalManager } from "./terminal.js";
 import { allTools, getTool } from "./tools.js";
 
 function workspaceRootFor(store: Store, workspaceId: string | null): string {
@@ -57,6 +58,7 @@ export interface Deps {
   engine: RunEngine;
   channels: ChannelManager;
   routines: RoutineScheduler;
+  terminals: TerminalManager;
 }
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -94,7 +96,7 @@ function validate<T>(schema: ZodType<T>, input: unknown): T {
 }
 
 export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> {
-  const { store, bus, engine, channels, routines } = deps;
+  const { store, bus, engine, channels, routines, terminals } = deps;
   const startedAt = Date.now();
 
   return createServer(async (req, res) => {
@@ -655,6 +657,62 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         );
         rows.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
         json(res, 200, { path: path.relative(root, dir) || ".", entries: rows });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/fs/write") {
+        const input = (await body(req)) as { workspaceId?: string; path?: string; content?: string };
+        const root = workspaceRootFor(store, input.workspaceId ?? null);
+        const file = resolveInside(root, String(input.path ?? ""));
+        const content = String(input.content ?? "");
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, content, "utf8");
+        json(res, 200, { path: path.relative(root, file).split(path.sep).join("/"), bytes: Buffer.byteLength(content) });
+        return;
+      }
+
+      /* ------------------------------ terminals ------------------------------ */
+      if (pathname === "/api/terminals" && req.method === "POST") {
+        const input = (await body(req)) as { workspaceId?: string; shell?: string; cols?: number; rows?: number };
+        json(
+          res,
+          201,
+          terminals.open({
+            cwd: workspaceRootFor(store, input.workspaceId ?? null),
+            ...(input.shell ? { shell: input.shell } : {}),
+            ...(input.cols ? { cols: input.cols } : {}),
+            ...(input.rows ? { rows: input.rows } : {}),
+          }),
+        );
+        return;
+      }
+      if (pathname === "/api/terminals" && req.method === "GET") {
+        json(res, 200, { terminals: terminals.list() });
+        return;
+      }
+      const terminalMatch = pathname.match(/^\/api\/terminals\/([^/]+)$/);
+      if (terminalMatch && req.method === "GET") {
+        const view = terminals.read(terminalMatch[1]!, Number(url.searchParams.get("since") ?? 0));
+        if (!view) {
+          json(res, 404, { error: "terminal not found" });
+          return;
+        }
+        json(res, 200, view);
+        return;
+      }
+      if (terminalMatch && req.method === "DELETE") {
+        json(res, 200, { ok: terminals.close(terminalMatch[1]!) });
+        return;
+      }
+      const terminalAction = pathname.match(/^\/api\/terminals\/([^/]+)\/(write|resize)$/);
+      if (terminalAction && req.method === "POST") {
+        const input = (await body(req)) as { data?: string; cols?: number; rows?: number };
+        const id = terminalAction[1]!;
+        const ok =
+          terminalAction[2] === "write"
+            ? terminals.write(id, String(input.data ?? ""))
+            : terminals.resize(id, Number(input.cols ?? 100), Number(input.rows ?? 30));
+        json(res, ok ? 200 : 404, ok ? { ok } : { error: "terminal not found or closed" });
         return;
       }
 

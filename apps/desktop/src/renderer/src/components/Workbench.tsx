@@ -3,6 +3,8 @@ import { Icon } from "@carbon/ui";
 import { apiClient } from "../api";
 import { useApp } from "../store";
 import { dateLocale, useI18n } from "../i18n";
+import { CodeEditor } from "./CodeEditor";
+import { TerminalPanel } from "./TerminalPanel";
 
 type Tab = "files" | "terminal" | "tracking";
 
@@ -21,10 +23,9 @@ export function Workbench() {
   const [tab, setTab] = useState<Tab>("files");
   const [path, setPath] = useState(".");
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [preview, setPreview] = useState<{ path: string; content: string } | null>(null);
-  const [command, setCommand] = useState("");
-  const [output, setOutput] = useState("");
-  const [running, setRunning] = useState(false);
+  const [file, setFile] = useState<{ path: string; content: string } | null>(null);
+  const [wide, setWide] = useState(false);
+  const [error, setError] = useState("");
 
   const workspaceId = thread?.workspaceId;
 
@@ -35,33 +36,19 @@ export function Workbench() {
         const result = await apiClient.fsList(workspaceId, target);
         setEntries(result.entries);
         setPath(target);
-        setPreview(null);
-      } catch (error) {
-        setOutput(error instanceof Error ? error.message : String(error));
+        setFile(null);
+        setError("");
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : String(caught));
       }
     },
     [workspaceId],
   );
 
   useEffect(() => {
-    if (tab === "files") void load(".");
+    if (tab === "files" && !file) void load(".");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, tab]);
-
-  const runCommand = async (): Promise<void> => {
-    if (!workspaceId || !command.trim() || running) return;
-    setRunning(true);
-    setOutput((current) => `${current}\n$ ${command}\n`);
-    try {
-      const result = await apiClient.exec(workspaceId, command);
-      setOutput((current) => `${current}${result.output}\n`);
-    } catch (error) {
-      setOutput((current) => `${current}${error instanceof Error ? error.message : String(error)}\n`);
-    } finally {
-      setRunning(false);
-      setCommand("");
-    }
-  };
 
   const openEntry = async (entry: Entry): Promise<void> => {
     if (!workspaceId) return;
@@ -70,15 +57,23 @@ export function Workbench() {
       return;
     }
     try {
-      const file = await apiClient.fsRead(workspaceId, path === "." ? entry.name : `${path}/${entry.name}`);
-      setPreview(file);
-    } catch (error) {
-      setOutput(error instanceof Error ? error.message : String(error));
+      const opened = await apiClient.fsRead(workspaceId, path === "." ? entry.name : `${path}/${entry.name}`);
+      setFile(opened);
+      setWide(true);
+      setError("");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
     }
   };
 
+  const saveFile = async (content: string): Promise<void> => {
+    if (!workspaceId || !file) return;
+    await apiClient.fsWrite(workspaceId, file.path, content);
+    setFile({ path: file.path, content });
+  };
+
   return (
-    <aside className="workbench">
+    <aside className={`workbench ${wide ? "is-wide" : ""}`}>
       <div className="wb-tabs">
         <button type="button" className={`wb-tab ${tab === "files" ? "is-active" : ""}`} onClick={() => setTab("files")}>
           <Icon name="files" size={13} /> {t("workbenchFiles")}
@@ -99,70 +94,67 @@ export function Workbench() {
         </button>
         <span className="spacer" />
         {runStatus === "running" ? <span className="badge is-live">{t("live")}</span> : null}
+        <button
+          type="button"
+          className="icon-button"
+          onClick={() => setWide((current) => !current)}
+          aria-label={wide ? t("close") : t("open")}
+        >
+          <Icon name={wide ? "close" : "maximize"} size={12} />
+        </button>
       </div>
 
-      <div className="wb-body">
+      <div className={`wb-body ${file ? "is-editor" : ""}`}>
         {tab === "files" ? (
-          <div>
-            <div className="row-inline" style={{ marginBottom: 8 }}>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => void load(path.includes("/") ? path.slice(0, path.lastIndexOf("/")) || "." : ".")}
-                aria-label={t("up")}
-              >
-                <Icon name="chevron" size={13} style={{ transform: "rotate(90deg)" }} />
-              </button>
-              <span className="mono muted">{path}</span>
-              <span className="spacer" />
-              <button type="button" className="icon-button" onClick={() => void load(path)} aria-label={t("refresh")}>
-                <Icon name="activity" size={13} />
-              </button>
-            </div>
-            {entries.map((entry) => (
-              <button
-                type="button"
-                key={entry.name}
-                className="list-card"
-                style={{ padding: "7px 9px", marginBottom: 3 }}
-                onClick={() => void openEntry(entry)}
-              >
-                <Icon name={entry.dir ? "folder" : "files"} size={13} />
-                <span className="list-card-main">
-                  <strong style={{ fontFamily: "var(--font-mono)", fontSize: 10.8 }}>{entry.name}</strong>
-                </span>
-                <span className="list-card-side">{entry.dir ? "dir" : `${entry.size} B`}</span>
-              </button>
-            ))}
-            {entries.length === 0 ? <p className="tiny muted">{t("emptyFolder")}</p> : null}
-            {preview ? (
-              <div className="term" style={{ marginTop: 10, height: 220 }}>
-                <div className="term-output">{preview.content}</div>
+          file ? (
+            <CodeEditor
+              file={file.path}
+              content={file.content}
+              onSave={saveFile}
+              onClose={() => {
+                setFile(null);
+                setWide(false);
+              }}
+            />
+          ) : (
+            <div>
+              <div className="row-inline" style={{ marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => void load(path.includes("/") ? path.slice(0, path.lastIndexOf("/")) || "." : ".")}
+                  aria-label={t("up")}
+                >
+                  <Icon name="chevron" size={13} style={{ transform: "rotate(90deg)" }} />
+                </button>
+                <span className="mono muted">{path}</span>
+                <span className="spacer" />
+                <button type="button" className="icon-button" onClick={() => void load(path)} aria-label={t("refresh")}>
+                  <Icon name="activity" size={13} />
+                </button>
               </div>
-            ) : null}
-          </div>
+              {entries.map((entry) => (
+                <button
+                  type="button"
+                  key={entry.name}
+                  className="list-card"
+                  style={{ padding: "7px 9px", marginBottom: 3 }}
+                  onClick={() => void openEntry(entry)}
+                >
+                  <Icon name={entry.dir ? "folder" : "files"} size={13} />
+                  <span className="list-card-main">
+                    <strong style={{ fontFamily: "var(--font-mono)", fontSize: 10.8 }}>{entry.name}</strong>
+                  </span>
+                  <span className="list-card-side">{entry.dir ? "dir" : `${entry.size} B`}</span>
+                </button>
+              ))}
+              {entries.length === 0 ? <p className="tiny muted">{t("emptyFolder")}</p> : null}
+              {error ? <p className="tiny muted">{error}</p> : null}
+            </div>
+          )
         ) : null}
 
-        {tab === "terminal" ? (
-          <div className="term" style={{ height: "calc(100vh - 210px)" }}>
-            <div className="term-output">{output || t("commandPlaceholder")}</div>
-            <div className="term-input-row">
-              <span>$</span>
-              <input
-                value={command}
-                onChange={(event) => setCommand(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void runCommand();
-                }}
-                placeholder={running ? t("voiceWorking") : "command"}
-                disabled={running}
-              />
-              <button type="button" className="icon-button" onClick={() => void runCommand()} aria-label={t("runCommand")}>
-                <Icon name="play" size={12} />
-              </button>
-            </div>
-          </div>
-        ) : null}
+        {tab === "terminal" && workspaceId ? <TerminalPanel workspaceId={workspaceId} /> : null}
 
         {tab === "tracking" ? (
           <div>
@@ -182,7 +174,9 @@ export function Workbench() {
             {runs.slice(0, 8).map((run) => (
               <div className="list-card" key={run.id}>
                 <span className="list-card-main">
-                  <strong>{run.mode.toUpperCase()} · {run.subMode}</strong>
+                  <strong>
+                    {run.mode.toUpperCase()} · {run.subMode}
+                  </strong>
                   <span>{new Date(run.startedAt).toLocaleTimeString(dateLocale(locale))}</span>
                 </span>
                 <span className="badge">{run.status}</span>

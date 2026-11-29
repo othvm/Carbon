@@ -262,6 +262,27 @@ export const apiClient = {
     api<{ path: string; content: string }>(
       `/api/fs/read?workspaceId=${encodeURIComponent(workspaceId)}&path=${encodeURIComponent(path)}`,
     ),
+  fsWrite: (workspaceId: string, path: string, content: string) =>
+    api<{ path: string; bytes: number }>("/api/fs/write", {
+      method: "POST",
+      body: JSON.stringify({ workspaceId, path, content }),
+    }),
+  terminalOpen: (workspaceId: string) =>
+    api<{ id: string; shell: string; cwd: string; alive: boolean }>("/api/terminals", {
+      method: "POST",
+      body: JSON.stringify({ workspaceId, cols: 100, rows: 30 }),
+    }),
+  terminalRead: (id: string, since: number) =>
+    api<{ data: string; cursor: number; alive: boolean; exitCode?: number }>(
+      `/api/terminals/${encodeURIComponent(id)}?since=${since}`,
+    ),
+  terminalWrite: (id: string, data: string) =>
+    api<{ ok: boolean }>(`/api/terminals/${encodeURIComponent(id)}/write`, {
+      method: "POST",
+      body: JSON.stringify({ data }),
+    }),
+  terminalClose: (id: string) =>
+    api<{ ok: boolean }>(`/api/terminals/${encodeURIComponent(id)}`, { method: "DELETE" }),
   exec: (workspaceId: string, command: string) =>
     api<{ output: string }>("/api/terminal/exec", {
       method: "POST",
