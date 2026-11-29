@@ -86,19 +86,13 @@
 }
 
 /* RTL keeps icon glyphs pointing in the reading direction */
-html[dir="ltr"] .back-glyph {
-  transform: rotate(180deg);
-}
-html[dir="rtl"] .back-glyph {
-  transform: none;
-}
 
 /* ------------------------- quiet home ------------------------- */
 
 .home-ghost {
-  margin: -10px 0 14px;
+  margin: -4px 0 10px;
   font-family: var(--font-display);
-  font-size: clamp(64px, 10vw, 116px);
+  font-size: clamp(52px, 7vw, 84px);
   font-weight: 700;
   letter-spacing: -0.06em;
   line-height: 0.86;
@@ -125,7 +119,7 @@ html[dir="rtl"] .back-glyph {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 11px 10px;
+  padding: 9px 8px;
   border-radius: 12px;
   color: var(--crystal-muted);
   text-align: start;
@@ -149,15 +143,6 @@ html[dir="rtl"] .back-glyph {
   color: var(--crystal-dim);
 }
 
-.header-modes {
-  flex: none;
-  margin-inline-start: 6px;
-}
-.main-title h1 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .title-edit {
   width: 21px;
   height: 21px;
@@ -269,11 +254,6 @@ html[dir="rtl"] .back-glyph {
   padding-inline-start: 7px;
   border-inline-start: 1px solid rgb(var(--ink) / 0.06);
 }
-.project-empty {
-  margin: 2px 8px 6px;
-  font-size: 10.5px;
-  color: var(--crystal-dim);
-}
 .thread-row {
   position: relative;
   display: flex;
@@ -320,9 +300,9 @@ html[dir="rtl"] .back-glyph {
   min-width: 158px;
   padding: 4px;
   border-radius: 11px;
-  background: rgba(16, 17, 22, 0.98);
-  border: 1px solid rgb(var(--ink) / 0.12);
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 20px 48px rgb(0 0 0 / 0.5);
 }
 .thread-menu button {
   width: 100%;
@@ -358,14 +338,6 @@ html[dir="rtl"] .back-glyph {
   background: rgb(var(--ink) / 0.05);
   color: var(--crystal-bright);
 }
-.sidebar-footer {
-  display: flex;
-  justify-content: space-between;
-  padding: 8px 6px 0;
-  border-top: 1px solid rgb(var(--ink) / 0.05);
-  font-size: 10px;
-  color: var(--crystal-dim);
-}
 
 /* ------------------------- composer extras ------------------------- */
 
@@ -375,14 +347,14 @@ html[dir="rtl"] .back-glyph {
 .attach-menu {
   position: absolute;
   z-index: 60;
-  bottom: 42px;
+  bottom: 38px;
   inset-inline-start: 0;
-  min-width: 174px;
+  min-width: 208px;
   padding: 4px;
   border-radius: 12px;
-  background: rgba(16, 17, 22, 0.98);
-  border: 1px solid rgb(var(--ink) / 0.12);
-  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.55);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 22px 52px rgb(0 0 0 / 0.5);
 }
 .attach-menu button {
   width: 100%;
@@ -401,16 +373,16 @@ html[dir="rtl"] .back-glyph {
 }
 .model-chip {
   max-width: 148px;
-  height: 28px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 9px;
-  border-radius: 8px;
-  border: 1px solid rgb(var(--ink) / 0.07);
-  background: rgb(var(--ink) / 0.04);
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--crystal-muted);
-  font-size: 10.5px;
+  font-size: 10px;
 }
 .model-chip span {
   overflow: hidden;
@@ -457,7 +429,18 @@ html[dir="rtl"] .back-glyph {
 .msg-name {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
+  min-height: 20px;
+  opacity: 0;
+  transition: opacity calc(140ms * var(--motion-scale)) var(--ease);
+}
+.msg:hover .msg-name,
+.msg:focus-within .msg-name {
+  opacity: 1;
+}
+.msg.is-user .msg-name {
+  justify-content: flex-end;
 }
 .msg-actions {
   display: inline-flex;
@@ -678,12 +661,6 @@ html[dir="rtl"] .back-glyph {
   color: var(--crystal-bright);
 }
 
-html[data-theme="light"] .thread-menu,
-html[data-theme="light"] .attach-menu,
-html[data-theme="light"] .voice-dock.is-mode {
-  background: rgb(255 255 255 / 0.98);
-  border-color: rgb(15 18 24 / 0.12);
-}
 html[data-theme="light"] .voice-overlay {
   background: rgb(236 239 244 / 0.55);
 }
@@ -696,6 +673,12 @@ html[data-theme="light"] .send-button.is-stop {
   .project-block-body {
     grid-template-columns: 1fr;
     padding-inline-start: 14px;
+  }
+}
+
+@media (max-width: 760px) {
+  .home-thread-meta {
+    display: none;
   }
 }
 
@@ -790,35 +773,11 @@ html[data-theme="light"] .send-button.is-stop {
   padding-top: 2px;
 }
 
-/* ------------------------- hardened control rows ------------------------- */
-
-.main-title {
-  min-width: 0;
-}
-
-.main-title h1 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* The header keeps its mode switch and primary action pinned to the end. */
 
 .header-modes {
-  flex: 0 0 auto;
-}
-
-.composer-bottom {
-  flex-wrap: wrap;
-  row-gap: 6px;
-}
-
-.model-chip {
-  max-width: 190px;
-}
-
-.model-chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: none;
+  margin-inline-start: auto;
 }
 
 /* Action rows sit together at the start of the row, never centered adrift. */
@@ -829,10 +788,6 @@ html[data-theme="light"] .send-button.is-stop {
   flex-wrap: wrap;
   justify-content: flex-start;
   margin-top: 12px;
-}
-
-.form-actions.is-end {
-  justify-content: flex-end;
 }
 
 /* ------------------------- brand range slider ------------------------- */
@@ -990,13 +945,6 @@ html[data-theme="light"] .send-button.is-stop {
 .attach-chip.is-skill {
   border-style: dashed;
   font-family: var(--font-mono);
-}
-
-.project-empty {
-  margin: 2px 0;
-  padding-inline-start: 26px;
-  font-size: 11px;
-  color: rgb(var(--ink) / 0.36);
 }
 
 .page-head.is-actions-only {

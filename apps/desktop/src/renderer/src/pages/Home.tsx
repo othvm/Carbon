@@ -14,7 +14,6 @@ export function Home() {
       </div>
       {threads.length > 0 ? (
         <section className="home-recent">
-          <h3>{t("continue")}</h3>
           {threads.slice(0, 7).map((thread) => (
             <button
               key={thread.id}

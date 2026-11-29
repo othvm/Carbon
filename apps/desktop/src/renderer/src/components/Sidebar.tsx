@@ -90,7 +90,6 @@ function ThreadRow({
           onClick={() => void openThread(item.id)}
           onDoubleClick={onEdit}
         >
-          <Icon name={item.mode === "forge" ? "bolt" : "message"} size={12} />
           <span className="thread-title">{item.title}</span>
           {item.pinned ? <Icon name="pin" size={11} className="thread-pin" /> : null}
         </button>
@@ -241,7 +240,6 @@ export function Sidebar() {
                     />
                     <Icon name="folder" size={14} />
                     <span>{workspace.name}</span>
-                    <small>{items.length}</small>
                   </button>
                   <button
                     type="button"
@@ -255,7 +253,6 @@ export function Sidebar() {
 
                 {!isCollapsed ? (
                   <div className="project-threads">
-                    {items.length === 0 ? <p className="project-empty">{t("noChats")}</p> : null}
                     {items.map((item) => (
                       <ThreadRow key={item.id} {...rowProps(item)} />
                     ))}
@@ -275,17 +272,17 @@ export function Sidebar() {
             <span>{t("chatsSection")}</span>
             <span>{inboxThreads.length}</span>
           </div>
-          {inboxThreads.length === 0 ? <p className="thread-list-empty">{t("noThreads")}</p> : null}
           {inboxThreads.map((item) => (
             <ThreadRow key={item.id} {...rowProps(item)} />
           ))}
         </section>
       </div>
 
-      <div className="sidebar-footer">
-        <span>{projects.length} {t("navProjects")}</span>
-        <span>{threads.length} {t("statThreads")}</span>
-      </div>
+      {threads.length > 0 ? (
+        <div className="sidebar-footer">
+          {threads.length} {t("statThreads")}
+        </div>
+      ) : null}
     </aside>
   );
 }

@@ -153,6 +153,7 @@ export default function App() {
               <Icon name="chevron" size={15} style={{ transform: dir === "rtl" ? undefined : "rotate(180deg)" }} />
             </button>
           ) : null}
+          {page === "home" ? null : (
           <div className="main-title">
             {page === "thread" && renaming ? (
               <input
@@ -187,9 +188,7 @@ export default function App() {
             <p>
               {page === "thread"
                 ? `${workspace?.name ?? "Personal"} · ${thread?.mode === "forge" ? `Forge · ${thread?.subMode}` : "Chat"}`
-                : page === "home"
-                  ? t("subtitle")
-                  : page === "settings"
+                : page === "settings"
                     ? t("settingsSubtitle")
                     : page === "workspaces"
                       ? t("workspacesSubtitle")
@@ -204,6 +203,7 @@ export default function App() {
                               : "Carbon"}
             </p>
           </div>
+          )}
           {page === "home" || page === "thread" ? (
             <div className="header-modes">
               <SegmentedControl<"chat" | "forge">
@@ -217,14 +217,16 @@ export default function App() {
               />
             </div>
           ) : null}
-          {page === "thread" ? (
-            <span className={`badge ${busy ? "is-live" : ""}`}>
-              {busy ? (runStatus === "waiting_approval" ? t("waitingApproval") : t("working")) : thread?.permission ?? "ask"}
+          {page === "thread" && busy ? (
+            <span className="badge is-live">
+              {runStatus === "waiting_approval" ? t("waitingApproval") : t("working")}
             </span>
           ) : null}
-          <button type="button" className="icon-button" onClick={() => void newThread(draftMode)} aria-label={t("newChat")}>
-            <Icon name="plus" size={16} />
-          </button>
+          {page === "home" || page === "thread" ? (
+            <button type="button" className="icon-button" onClick={() => void newThread(draftMode)} aria-label={t("newChat")}>
+              <Icon name="plus" size={16} />
+            </button>
+          ) : null}
         </header>
 
         {error ? (

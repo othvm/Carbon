@@ -308,6 +308,9 @@ export function Composer({ voice }: { voice: VoiceApi }) {
                 <button type="button" onClick={() => void addFolder()}>
                   <Icon name="folder" size={15} /> {t("uploadFolder")}
                 </button>
+                <button type="button" onClick={openVoiceMode}>
+                  <Icon name="waveform" size={15} /> {t("navVoice")}
+                </button>
                 <button type="button" onClick={openSkills}>
                   <Icon name="sparkles" size={15} /> {t("navSkills")}
                 </button>
@@ -330,7 +333,6 @@ export function Composer({ voice }: { voice: VoiceApi }) {
             options={permissions}
             onChange={(value) => void (thread ? setPermission(value) : setDraftPermission(value))}
             compact
-            label={t("permissions")}
           />
 
           {mode === "forge" && thread ? (
@@ -355,16 +357,6 @@ export function Composer({ voice }: { voice: VoiceApi }) {
           >
             <Icon name="mic" size={18} />
           </button>
-          <button
-            type="button"
-            className="composer-icon"
-            onClick={openVoiceMode}
-            title={t("navVoice")}
-            aria-label={t("navVoice")}
-          >
-            <Icon name="waveform" size={18} />
-          </button>
-
           {busy && !text.trim() ? (
             <button type="button" className="send-button is-stop" onClick={() => void stop()} aria-label={t("stop")}>
               <Icon name="stop" size={15} />
@@ -389,7 +381,6 @@ export function Composer({ voice }: { voice: VoiceApi }) {
       </div>
       <div className="composer-hint">
         <span>{busy ? t("queueHint") : t("enterHint")}</span>
-        <span>{mode === "forge" ? `Forge · ${subMode}` : t("chatTitle")}</span>
       </div>
 
       <Sheet open={skillsOpen} title={t("skillsPick")} onClose={() => setSkillsOpen(false)} wide>

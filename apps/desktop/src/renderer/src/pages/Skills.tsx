@@ -33,11 +33,6 @@ export function Skills() {
 
       {tab === "tools" ? (
         <>
-          <div className="section-title">
-            <h3>
-              {t("navSkills")} ({tools.length})
-            </h3>
-          </div>
           <div className="skill-grid">
             {tools.map((tool) => (
               <div className="skill-card" key={tool.name}>
@@ -55,7 +50,6 @@ export function Skills() {
               </div>
             ))}
           </div>
-          <p className="group-footer">{t("toolsFooter")}</p>
         </>
       ) : null}
 

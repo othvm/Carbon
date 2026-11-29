@@ -64,12 +64,8 @@ export function ThreadView() {
     <div className="thread">
       {messages.map((message) => (
         <article key={message.id} className={`msg ${message.role === "user" ? "is-user" : "is-assistant"}`}>
-          <div className="msg-avatar">
-            {message.role === "user" ? <Icon name="message" size={13} /> : <span className="msg-spark" />}
-          </div>
           <div className="msg-body">
             <div className="msg-name">
-              {message.role === "user" ? t("you") : t("carbon")}
               <span className="msg-actions">
                 <button type="button" onClick={() => void copy(message)} title={t("copy")} aria-label={t("copy")}>
                   <Icon name="copy" size={13} />
@@ -164,11 +160,7 @@ export function ThreadView() {
 
       {liveText || (busy && messages.length > 0) ? (
         <article className="msg is-assistant">
-          <div className="msg-avatar">
-            <span className="msg-spark" />
-          </div>
           <div className="msg-body">
-            <div className="msg-name">{t("carbon")}</div>
             <div className="msg-content">
               {liveText}
               {busy ? <span className="msg-caret" /> : null}
