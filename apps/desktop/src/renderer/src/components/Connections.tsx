@@ -331,7 +331,7 @@ export function McpPanel() {
   );
 }
 
-/** Services panel: real keys for n8n, Supabase, Linear, NASA, GitHub, Telegram, ElevenLabs. */
+/** Services panel: real keys for n8n, Supabase, Linear, GitHub, Telegram, ElevenLabs. */
 export function ServicesPanel() {
   const { t } = useI18n();
   const setToast = useApp((s) => s.setToast);

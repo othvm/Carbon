@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { Attachment, Mode, PermissionMode, RunEvent, RunUsage, SubMode } from "@carbon/protocol";
 import { iso, ulid } from "@carbon/shared";
 import type { Bus } from "./bus.js";
@@ -33,6 +35,9 @@ class Cancelled extends Error {}
 export class RunEngine {
   private readonly cancelled = new Map<string, boolean>();
   private readonly pending = new Map<string, (approved: boolean) => void>();
+  /** Messages the user sends while a run is live; delivered at the next step. */
+  private readonly steering = new Map<string, string[]>();
+  private readonly active = new Set<string>();
 
   constructor(
     private readonly store: Store,
@@ -51,6 +56,28 @@ export class RunEngine {
     if (!this.store.getRun(runId)) return false;
     this.cancelled.set(runId, true);
     return true;
+  }
+
+  /** Queue a user message for the running agent instead of starting a second run. */
+  steer(threadId: string, text: string): boolean {
+    const value = text.trim();
+    if (!value) return false;
+    const run = this.store.listRunsForThread(threadId).find((item) =>
+      ["queued", "running", "waiting_approval"].includes(item.status),
+    );
+    if (!run || !this.active.has(run.id)) return false;
+    const queue = this.steering.get(run.id) ?? [];
+    queue.push(value.slice(0, 8000));
+    this.steering.set(run.id, queue);
+    return true;
+  }
+
+  /** Drain steering input into the live conversation before the next model call. */
+  private applySteering(runId: string): string[] {
+    const queue = this.steering.get(runId);
+    if (!queue || queue.length === 0) return [];
+    this.steering.delete(runId);
+    return queue;
   }
 
   startRun(input: StartRunInput): { runId: string; done: Promise<void> } {
@@ -98,6 +125,7 @@ export class RunEngine {
       incognito,
     });
 
+    this.active.add(run.id);
     const done = this.process({
       runId: run.id,
       threadId: thread.id,
@@ -214,6 +242,25 @@ export class RunEngine {
     try {
       for (let iteration = 0; iteration < 6; iteration++) {
         if (this.cancelled.get(ctx.runId)) throw new Cancelled();
+
+        for (const steerText of this.applySteering(ctx.runId)) {
+          const saved = this.store.addMessage({
+            threadId: ctx.threadId,
+            role: "user",
+            content: steerText,
+            meta: { steering: true },
+            incognito: ctx.incognito,
+          });
+          messages.push({ role: "user", content: steerText });
+          ctx.emit({ type: "message.completed", runId: ctx.runId, message: saved, at: iso() });
+          ctx.emit({
+            type: "run.status",
+            runId: ctx.runId,
+            status: "running",
+            detail: "Steering applied",
+            at: iso(),
+          });
+        }
 
         const calls: ToolCall[] = [];
         let text = "";
@@ -332,6 +379,8 @@ export class RunEngine {
     } finally {
       clearInterval(cancellationWatch);
       this.cancelled.delete(ctx.runId);
+      this.active.delete(ctx.runId);
+      this.steering.delete(ctx.runId);
     }
   }
 
@@ -376,6 +425,7 @@ export class RunEngine {
     ctx: {
       runId: string;
       threadId: string;
+      workspaceId: string;
       workspacePath: string;
       permission: PermissionMode;
       mode: Mode;
@@ -403,6 +453,29 @@ export class RunEngine {
     const spec = getTool(call.name);
     let output: string;
     let ok = false;
+
+    // Every overwrite keeps the previous file content, so a bad edit is one click away
+    // from being undone instead of losing the file.
+    if (spec && call.name === "fs_write") {
+      const requested = String(call.args.path ?? "").trim();
+      const base = path.resolve(ctx.workspacePath);
+      const absolute = requested ? path.resolve(base, requested) : "";
+      const relative = absolute ? path.relative(base, absolute) : "";
+      // Snapshot only files the tool itself could write; never read outside the workspace.
+      if (requested && relative && !relative.startsWith("..") && !path.isAbsolute(relative)) {
+        try {
+          const existing = await readFile(absolute, "utf8");
+          this.store.saveCheckpoint({
+            workspaceId: ctx.workspaceId,
+            path: relative.split(path.sep).join("/"),
+            content: existing,
+            runId: ctx.runId,
+          });
+        } catch {
+          // A new file has nothing to snapshot.
+        }
+      }
+    }
 
     if (!spec) {
       output = `Unknown tool: ${call.name}`;

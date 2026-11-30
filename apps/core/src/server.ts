@@ -29,6 +29,7 @@ import { refreshCapabilities } from "./capabilities.js";
 import type { ChannelManager } from "./channels.js";
 import { config } from "./config.js";
 import type { Store } from "./db.js";
+import { ingestUrl } from "./knowledge.js";
 import { engineStatus, listCloudModels } from "./providers/index.js";
 import type { RunEngine } from "./run-engine.js";
 import { probeService } from "./integrations.js";
@@ -235,6 +236,58 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
           json(res, 200, { ok: true });
           return;
         }
+      }
+
+      const steerMatch = pathname.match(/^\/api\/threads\/([^/]+)\/steer$/);
+      if (steerMatch && req.method === "POST") {
+        const input = (await body(req)) as { text?: string };
+        const ok = engine.steer(steerMatch[1]!, input.text ?? "");
+        json(res, ok ? 200 : 409, { ok });
+        return;
+      }
+
+      const replayMatch = pathname.match(/^\/api\/runs\/([^/]+)\/replay$/);
+      if (replayMatch && req.method === "GET") {
+        const run = store.getRun(replayMatch[1]!);
+        if (!run) {
+          json(res, 404, { error: "run not found" });
+          return;
+        }
+        json(res, 200, { run, steps: store.listSteps(run.id), events: store.listEvents(run.id) });
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/checkpoints") {
+        const workspaceId = url.searchParams.get("workspaceId") ?? store.listWorkspaces()[0]?.id ?? "";
+        const filePath = url.searchParams.get("path") ?? "";
+        json(res, 200, { checkpoints: store.listCheckpoints(workspaceId, filePath) });
+        return;
+      }
+
+      const restoreMatch = pathname.match(/^\/api\/checkpoints\/([^/]+)\/restore$/);
+      if (restoreMatch && req.method === "POST") {
+        const checkpoint = store.getCheckpoint(restoreMatch[1]!);
+        if (!checkpoint) {
+          json(res, 404, { error: "checkpoint not found" });
+          return;
+        }
+        const root = workspaceRootFor(store, checkpoint.workspaceId);
+        const file = resolveInside(root, checkpoint.path);
+        try {
+          const existing = await readFile(file, "utf8");
+          store.saveCheckpoint({
+            workspaceId: checkpoint.workspaceId,
+            path: checkpoint.path,
+            content: existing,
+          });
+        } catch {
+          // Nothing at the path yet: the restore creates it.
+        }
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, checkpoint.content, "utf8");
+        store.audit("checkpoint:restore", checkpoint.path);
+        json(res, 200, { path: checkpoint.path, bytes: Buffer.byteLength(checkpoint.content) });
+        return;
       }
 
       const streamMatch = pathname.match(/^\/api\/threads\/([^/]+)\/stream$/);
@@ -665,9 +718,17 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         const root = workspaceRootFor(store, input.workspaceId ?? null);
         const file = resolveInside(root, String(input.path ?? ""));
         const content = String(input.content ?? "");
+        const relative = path.relative(root, file).split(path.sep).join("/");
+        const workspaceId = input.workspaceId || store.listWorkspaces()[0]?.id || "";
+        try {
+          const existing = await readFile(file, "utf8");
+          store.saveCheckpoint({ workspaceId, path: relative, content: existing });
+        } catch {
+          // New file: nothing to snapshot.
+        }
         await mkdir(path.dirname(file), { recursive: true });
         await writeFile(file, content, "utf8");
-        json(res, 200, { path: path.relative(root, file).split(path.sep).join("/"), bytes: Buffer.byteLength(content) });
+        json(res, 200, { path: relative, bytes: Buffer.byteLength(content) });
         return;
       }
 
@@ -748,6 +809,20 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
           json(res, 200, { ok: true, removed: store.clearKnowledge(workspaceId) });
           return;
         }
+        if (req.method === "POST") {
+          const input = (await body(req)) as { workspaceId?: string; url?: string };
+          const target = input.workspaceId || workspaceId;
+          const result = await ingestUrl(store, target, input.url ?? "");
+          store.audit("knowledge:crawl", result.source);
+          json(res, 201, result);
+          return;
+        }
+      }
+      if (req.method === "DELETE" && pathname.startsWith("/api/knowledge/")) {
+        const workspaceId = url.searchParams.get("workspaceId") ?? store.listWorkspaces()[0]?.id ?? "";
+        const source = decodeURIComponent(pathname.slice("/api/knowledge/".length));
+        json(res, 200, { ok: true, removed: store.removeKnowledgeDoc(workspaceId, source) });
+        return;
       }
 
       if (req.method === "GET" && pathname === "/api/memories") {

@@ -59,6 +59,11 @@ export default function App() {
     wakeWord: settings?.voice.wakeWord ?? "carbon",
     language: settings?.voice.language ?? "ar-EG",
     speakReplies: settings?.voice.speakReplies ?? false,
+    tts: settings?.voice.tts ?? "system",
+    kokoroUrl: settings?.voice.kokoroUrl ?? "http://127.0.0.1:8880",
+    kokoroVoice: settings?.voice.kokoroVoice ?? "af_heart",
+    sttUrl: settings?.voice.sttUrl ?? "",
+    sttModel: settings?.voice.sttModel ?? "whisper-1",
     onCommand: (text) => void send(text, []),
   });
 

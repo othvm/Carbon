@@ -375,6 +375,11 @@ const voiceDefaults = {
   wakeWord: "carbon",
   language: "en-US",
   speakReplies: false,
+  tts: "system" as const,
+  kokoroUrl: "http://127.0.0.1:8880",
+  kokoroVoice: "af_heart",
+  sttUrl: "",
+  sttModel: "whisper-1",
 };
 
 const channelDefaults = { defaultWorkspaceId: "" };
@@ -421,6 +426,14 @@ export const SettingsSchema = z.object({
       wakeWord: z.string().default("carbon"),
       language: z.string().default("en-US"),
       speakReplies: z.boolean().default(false),
+      // Kokoro runs locally over an OpenAI-compatible speech endpoint. The system
+      // voice stays the fallback so speech works even when the server is off.
+      tts: z.enum(["system", "kokoro"]).default("system"),
+      kokoroUrl: z.string().default("http://127.0.0.1:8880"),
+      kokoroVoice: z.string().default("af_heart"),
+      // A local Whisper server (OpenAI-compatible) replaces browser recognition.
+      sttUrl: z.string().default(""),
+      sttModel: z.string().default("whisper-1"),
     })
     .default(voiceDefaults),
   channels: z

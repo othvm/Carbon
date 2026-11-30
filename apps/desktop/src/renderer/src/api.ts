@@ -125,6 +125,25 @@ export const apiClient = {
   patchThread: (id: string, input: PatchThreadInput) =>
     api<Thread>(`/api/threads/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteThread: (id: string) => api<{ ok: boolean }>(`/api/threads/${id}`, { method: "DELETE" }),
+  steer: (threadId: string, text: string) =>
+    api<{ ok: boolean }>(`/api/threads/${encodeURIComponent(threadId)}/steer`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+  replay: (runId: string) =>
+    api<{
+      run: { id: string; status: string; startedAt: string; endedAt?: string; provider?: string };
+      steps: Array<Record<string, unknown>>;
+      events: Array<Record<string, unknown>>;
+    }>(`/api/runs/${encodeURIComponent(runId)}/replay`),
+  checkpoints: (workspaceId: string, path: string) =>
+    api<{ checkpoints: Array<{ id: string; runId: string | null; bytes: number; createdAt: string }> }>(
+      `/api/checkpoints?workspaceId=${encodeURIComponent(workspaceId)}&path=${encodeURIComponent(path)}`,
+    ),
+  restoreCheckpoint: (id: string) =>
+    api<{ path: string; bytes: number }>(`/api/checkpoints/${encodeURIComponent(id)}/restore`, {
+      method: "POST",
+    }),
   rewind: (threadId: string, messageId: string, text: string) =>
     api<{ runId: string }>(`/api/threads/${threadId}/messages/${messageId}/rewind`, {
       method: "POST",
@@ -202,6 +221,16 @@ export const apiClient = {
     api<{ ok: boolean; removed: number }>(`/api/knowledge?workspaceId=${encodeURIComponent(workspaceId)}`, {
       method: "DELETE",
     }),
+  ingestUrl: (workspaceId: string, url: string) =>
+    api<{ source: string; title: string; chunks: number }>("/api/knowledge", {
+      method: "POST",
+      body: JSON.stringify({ workspaceId, url }),
+    }),
+  removeKnowledgeDoc: (workspaceId: string, source: string) =>
+    api<{ ok: boolean; removed: number }>(
+      `/api/knowledge/${encodeURIComponent(source)}?workspaceId=${encodeURIComponent(workspaceId)}`,
+      { method: "DELETE" },
+    ),
   patchServices: (services: Record<string, Record<string, string>>) =>
     api<{ services: ServiceView[] }>("/api/services", { method: "PATCH", body: JSON.stringify({ services }) }),
   testService: (id: string) =>

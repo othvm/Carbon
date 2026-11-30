@@ -4,6 +4,9 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Attachment } from "@carbon/protocol";
 import type { KnowledgeHit, Store } from "./db.js";
+import { pdfText } from "./pdf.js";
+
+const DOCUMENT_EXTENSIONS = new Set([".pdf"]);
 
 const TEXT_EXTENSIONS = new Set([
   ".md", ".txt", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".csv", ".tsv",
@@ -47,7 +50,7 @@ export function chunkText(text: string): string[] {
 async function collectFiles(target: string): Promise<string[]> {
   const info = await stat(target).catch(() => undefined);
   if (!info) return [];
-  if (info.isFile()) return isTextFile(target) ? [target] : [];
+  if (info.isFile()) return isTextFile(target) || DOCUMENT_EXTENSIONS.has(path.extname(target).toLowerCase()) ? [target] : [];
   if (!info.isDirectory()) return [];
   const files: string[] = [];
   const queue = [target];
@@ -92,8 +95,16 @@ export async function ingestAttachment(
     if (!info || info.size === 0) continue;
     const buffer = await readFile(file).catch(() => undefined);
     if (!buffer) continue;
-    const text = buffer.subarray(0, MAX_FILE_BYTES).toString("utf8");
+    const isPdf = DOCUMENT_EXTENSIONS.has(path.extname(file).toLowerCase());
+    let text: string;
+    try {
+      text = isPdf ? pdfText(buffer) : buffer.subarray(0, MAX_FILE_BYTES).toString("utf8");
+    } catch {
+      // One damaged PDF must not abort the whole folder import.
+      continue;
+    }
     total += buffer.byteLength;
+    if (!text.trim()) continue;
     const source = path.relative(base, file).split(path.sep).join("/");
     const hash = createHash("sha1").update(text).digest("hex");
     const chunks = chunkText(text);
@@ -121,6 +132,53 @@ export async function ingestAttachments(
     }
   }
   return { files, chunks };
+}
+
+/** Turn one HTML document into reading-order text plus its title. */
+export function htmlToText(html: string): { title: string; text: string } {
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? "";
+  const text = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|head)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_all, code: string) => String.fromCharCode(Number(code)))
+    .replace(/[ \t\f\v]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { title: title.replace(/\s+/g, " "), text };
+}
+
+/** Fetch one page and index its text under the page URL. */
+export async function ingestUrl(
+  store: Store,
+  workspaceId: string,
+  rawUrl: string,
+): Promise<{ source: string; title: string; chunks: number }> {
+  const url = rawUrl.trim();
+  if (!/^https?:\/\//i.test(url)) throw new Error("Only http(s) URLs can be indexed");
+  const response = await fetch(url, {
+    headers: { "user-agent": "Carbon/0.1 (+knowledge indexer)", accept: "text/html,text/plain;q=0.9" },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error(`${url} → HTTP ${response.status}`);
+  const body = (await response.text()).slice(0, MAX_FILE_BYTES * 4);
+  const contentType = response.headers.get("content-type") ?? "";
+  const parsed = contentType.includes("html") ? htmlToText(body) : { title: "", text: body.trim() };
+  if (!parsed.text) throw new Error("That page has no readable text");
+  const chunks = chunkText(parsed.text);
+  const source = url.replace(/[#?].*$/, "");
+  const hash = createHash("sha1").update(parsed.text).digest("hex");
+  const stored = store.saveKnowledgeDoc(workspaceId, source, hash, chunks);
+  return { source, title: parsed.title, chunks: stored };
 }
 
 const STOP_WORDS = new Set([

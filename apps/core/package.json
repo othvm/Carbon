@@ -13,6 +13,7 @@
     "@carbon/protocol": "workspace:*",
     "@carbon/shared": "workspace:*",
     "grammy": "^1.38.3",
+    "node-pty": "1.1.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {

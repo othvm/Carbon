@@ -297,6 +297,11 @@ export class Store {
         id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, action TEXT NOT NULL,
         detail TEXT, created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS checkpoints (
+        id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, path TEXT NOT NULL,
+        run_id TEXT, content TEXT NOT NULL, created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_checkpoints_path ON checkpoints(workspace_id, path, created_at DESC);
     `);
 
     try {
@@ -744,6 +749,45 @@ export class Store {
       .all(runId) as Array<Record<string, unknown>>;
   }
 
+  /* ---------------- checkpoints ---------------- */
+
+  saveCheckpoint(input: { workspaceId: string; path: string; content: string; runId?: string | null }): string | null {
+    const last = this.db
+      .prepare("SELECT content FROM checkpoints WHERE workspace_id = ? AND path = ? ORDER BY created_at DESC LIMIT 1")
+      .get(input.workspaceId, input.path) as Row | undefined;
+    if (last && str(last.content) === input.content) return null;
+    const id = ulid();
+    this.db
+      .prepare("INSERT INTO checkpoints (id,workspace_id,path,run_id,content,created_at) VALUES (?,?,?,?,?,?)")
+      .run(id, input.workspaceId, input.path, input.runId ?? null, input.content, iso());
+    // Keep the history bounded: twenty snapshots per file is plenty to walk back.
+    this.db
+      .prepare(
+        "DELETE FROM checkpoints WHERE id IN (SELECT id FROM checkpoints WHERE workspace_id = ? AND path = ? ORDER BY created_at DESC LIMIT -1 OFFSET 20)",
+      )
+      .run(input.workspaceId, input.path);
+    return id;
+  }
+
+  listCheckpoints(workspaceId: string, filePath: string): Array<{ id: string; runId: string | null; bytes: number; createdAt: string }> {
+    return (this.db
+      .prepare(
+        "SELECT id, run_id, length(content) AS bytes, created_at FROM checkpoints WHERE workspace_id = ? AND path = ? ORDER BY created_at DESC LIMIT 20",
+      )
+      .all(workspaceId, filePath) as Row[]).map((row) => ({
+      id: str(row.id),
+      runId: row.run_id ? str(row.run_id) : null,
+      bytes: Number(row.bytes ?? 0),
+      createdAt: str(row.created_at),
+    }));
+  }
+
+  getCheckpoint(id: string): { id: string; workspaceId: string; path: string; content: string } | undefined {
+    const row = this.db.prepare("SELECT * FROM checkpoints WHERE id = ?").get(id) as Row | undefined;
+    if (!row) return undefined;
+    return { id: str(row.id), workspaceId: str(row.workspace_id), path: str(row.path), content: str(row.content) };
+  }
+
   /* ---------------- approvals ---------------- */
 
   createApproval(input: { id: string; runId: string; tool: string; input: unknown; reason: string }): void {
@@ -941,6 +985,15 @@ export class Store {
       text: str(row.text),
       score: 0,
     }));
+  }
+
+  removeKnowledgeDoc(workspaceId: string, source: string): number {
+    const before = this.db
+      .prepare("SELECT count(*) AS total FROM knowledge_chunks WHERE workspace_id = ? AND source = ?")
+      .get(workspaceId, source) as Row;
+    this.db.prepare("DELETE FROM knowledge_chunks WHERE workspace_id = ? AND source = ?").run(workspaceId, source);
+    this.db.prepare("DELETE FROM knowledge_docs WHERE workspace_id = ? AND source = ?").run(workspaceId, source);
+    return Number(before.total ?? 0);
   }
 
   clearKnowledge(workspaceId: string): number {

@@ -42,64 +42,6 @@ const supabaseRef = (url: string): string => {
 
 export const INTEGRATION_TOOLS: ToolSpec[] = [
   {
-    name: "nasa_apod",
-    description: "NASA Astronomy Picture of the Day, optionally for a specific YYYY-MM-DD date.",
-    risk: "read",
-    parameters: {
-      type: "object",
-      properties: { date: { type: "string", description: "YYYY-MM-DD, optional" } },
-    },
-    async execute(args) {
-      const key = serviceField("nasa", "apiKey") || "DEMO_KEY";
-      const date = str(args.date).trim();
-      const url = `https://api.nasa.gov/planetary/apod?api_key=${encodeURIComponent(key)}${date ? `&date=${encodeURIComponent(date)}` : ""}`;
-      const result = await request(url);
-      if (!result.ok) fail("NASA APOD", result);
-      const data = jsonBody(result) as Record<string, unknown>;
-      return [
-        `# ${str(data.title)} (${str(data.date)})`,
-        str(data.explanation),
-        str(data.hdurl) || str(data.url),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-    },
-  },
-  {
-    name: "nasa_search",
-    description: "Search the NASA image and video library.",
-    risk: "read",
-    parameters: {
-      type: "object",
-      properties: {
-        query: { type: "string" },
-        mediaType: { type: "string", description: "image | video | audio" },
-        limit: { type: "number", description: "Default 5" },
-      },
-      required: ["query"],
-    },
-    async execute(args) {
-      const query = str(args.query).trim();
-      if (!query) throw new Error("query is required");
-      const media = str(args.mediaType, "image");
-      const limit = Math.min(Number(args.limit ?? 5) || 5, 20);
-      const url = `https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=${encodeURIComponent(media)}`;
-      const result = await request(url);
-      if (!result.ok) fail("NASA search", result);
-      const data = jsonBody(result) as { collection?: { items?: Array<Record<string, unknown>> } };
-      const items = data.collection?.items ?? [];
-      if (items.length === 0) return `No results for ${query}`;
-      return items
-        .slice(0, limit)
-        .map((item) => {
-          const info = (item.data as Array<Record<string, unknown>> | undefined)?.[0] ?? {};
-          const link = (item.links as Array<{ href?: string }> | undefined)?.[0]?.href ?? "";
-          return `- ${str(info.title)} (${str(info.date_created).slice(0, 10)})\n  ${link}\n  ${str(info.description).slice(0, 240)}`;
-        })
-        .join("\n");
-    },
-  },
-  {
     name: "linear_graphql",
     description: "Run a Linear GraphQL query or mutation with Carbon's Linear API key.",
     risk: "write",
@@ -305,15 +247,6 @@ export const INTEGRATION_TOOLS: ToolSpec[] = [
 
 export async function probeService(id: string): Promise<{ ok: boolean; message: string }> {
   try {
-    if (id === "nasa") {
-      const key = serviceField("nasa", "apiKey") || "DEMO_KEY";
-      const result = await request(`https://api.nasa.gov/planetary/apod?api_key=${encodeURIComponent(key)}`, {
-        timeoutMs: 15_000,
-      });
-      return result.ok
-        ? { ok: true, message: `NASA connected — ${(jsonBody(result) as { title?: string }).title ?? ""}` }
-        : { ok: false, message: `NASA HTTP ${result.status}` };
-    }
     if (id === "linear") {
       const key = serviceField("linear", "apiKey");
       if (!key) return { ok: false, message: "No Linear key" };

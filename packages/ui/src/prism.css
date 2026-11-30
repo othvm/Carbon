@@ -1392,6 +1392,21 @@ textarea.text-input {
   text-transform: uppercase;
 }
 
+.list-card.is-run {
+  padding: 0 10px 0 0;
+  gap: 4px;
+}
+.list-card.is-run .run-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0 11px 13px;
+  color: inherit;
+  text-align: start;
+}
+
 .list-card {
   display: flex;
   align-items: center;

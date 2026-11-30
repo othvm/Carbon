@@ -121,7 +121,7 @@ Cloud keys support failover: a 401/429/5xx on one key moves to the next key befo
 
 **Settings → Brain · LLM providers** lists every configured provider with live probe results, model
 counts and enable switches. **Settings → APIs · services** does the same for the non-LLM services
-(Linear, NASA, Supabase, n8n, GitHub, Telegram, ElevenLabs). **MCP** discovers servers from Claude
+(Linear, Supabase, n8n, GitHub, Telegram, ElevenLabs). **MCP** discovers servers from Claude
 Code, Codex and Antigravity, and links Carbon itself into all three.
 
 Keys are local: `~/.carbon/brain.json` and `~/.carbon/services.json` (mode `0600`). They are never

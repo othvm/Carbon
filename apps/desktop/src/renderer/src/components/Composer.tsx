@@ -89,7 +89,19 @@ export function Composer({ voice }: { voice: VoiceApi }) {
     if (!thread) await newThread(mode);
     if (busy) {
       if (interrupt) await interruptAndSend(value, files);
-      else queueSend(value, files);
+      else {
+        // A live run takes the message as steering input; a queued turn is the fallback.
+        // Attachments cannot travel as steering text, so those messages stay queued.
+        const steered =
+          thread && files.length === 0
+            ? await apiClient
+                .steer(thread.id, value)
+                .then((result) => result.ok)
+                .catch(() => false)
+            : false;
+        if (steered) setToast(t("steered"));
+        else queueSend(value, files);
+      }
     } else {
       await send(value, files);
     }

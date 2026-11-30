@@ -29,7 +29,6 @@ const ENV_FALLBACK: Record<string, Record<string, string[]>> = {
     account6: [],
     voiceId: ["ELEVENLABS_VOICE_ID"],
   },
-  nasa: { apiKey: ["NASA_API_KEY"] },
   linear: { apiKey: ["LINEAR_API_KEY"] },
   google: {
     clientId: ["GOOGLE_CLIENT_ID"],
@@ -103,7 +102,6 @@ const HINTS: Record<string, string> = {
   github: "GitHub API + device sign-in. A token unlocks repositories, issues and PRs.",
   telegram: "Send messages to your chat from Carbon.",
   elevenlabs: "Speak Carbon's replies with a real ElevenLabs voice.",
-  nasa: "Astronomy Picture of the Day and the NASA image library.",
   linear: "Query and update Linear issues through GraphQL.",
   google: "Google Workspace OAuth client (Calendar, Drive, Gmail).",
 };
@@ -114,7 +112,6 @@ const REQUIRED: Record<string, string[]> = {
   github: ["clientId", "clientSecret"],
   telegram: ["botToken", "chatId"],
   elevenlabs: ["account1"],
-  nasa: ["apiKey"],
   linear: ["apiKey"],
   google: ["clientId", "clientSecret"],
 };

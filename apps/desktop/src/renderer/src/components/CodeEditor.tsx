@@ -1,23 +1,46 @@
 import { useEffect, useRef, useState } from "react";
-import { GlassButton, Icon } from "@carbon/ui";
-import { useI18n } from "../i18n";
+import { GlassButton, Icon, Row, Sheet } from "@carbon/ui";
+import { apiClient } from "../api";
+import { dateLocale, useI18n } from "../i18n";
 import { editorTheme, languageFor, monoFont, monaco } from "../editorSetup";
 
 interface Props {
   file: string;
   content: string;
+  workspaceId: string;
   onSave: (content: string) => Promise<void>;
   onClose: () => void;
 }
 
 /** Monaco editor with dirty tracking and Ctrl/Cmd+S save for one workspace file. */
-export function CodeEditor({ file, content, onSave, onClose }: Props) {
-  const { t } = useI18n();
+export function CodeEditor({ file, content, workspaceId, onSave, onClose }: Props) {
+  const { t, locale } = useI18n();
   const host = useRef<HTMLDivElement | null>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [checkpoints, setCheckpoints] = useState<Array<{ id: string; runId: string | null; bytes: number; createdAt: string }>>([]);
+
+  const openHistory = async (): Promise<void> => {
+    setHistoryOpen(true);
+    const result = await apiClient.checkpoints(workspaceId, file).catch(() => ({ checkpoints: [] }));
+    setCheckpoints(result.checkpoints);
+  };
+
+  const restore = async (id: string): Promise<void> => {
+    try {
+      await apiClient.restoreCheckpoint(id);
+      const fresh = await apiClient.fsRead(workspaceId, file);
+      editor.current?.setValue(fresh.content);
+      setDirty(false);
+      setStatus(t("restored"));
+      setHistoryOpen(false);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    }
+  };
 
   const saveRef = useRef<() => void>(() => undefined);
   saveRef.current = (): void => {
@@ -100,11 +123,30 @@ export function CodeEditor({ file, content, onSave, onClose }: Props) {
         </span>
         <span className="spacer" />
         {status ? <span className="tiny muted">{status}</span> : null}
+        <button type="button" className="icon-button" onClick={() => void openHistory()} title={t("history")} aria-label={t("history")}>
+          <Icon name="clock" size={13} />
+        </button>
         <GlassButton variant={dirty ? "primary" : "default"} onClick={() => saveRef.current()} disabled={saving || !dirty}>
           {saving ? "…" : t("save")}
         </GlassButton>
       </div>
       <div className="wb-editor-host" ref={host} />
+      <Sheet open={historyOpen} title={`${t("history")} · ${file}`} onClose={() => setHistoryOpen(false)}>
+        {checkpoints.length === 0 ? (
+          <p className="hint">{t("historyEmpty")}</p>
+        ) : (
+          checkpoints.map((item) => (
+            <Row
+              key={item.id}
+              icon="clock"
+              label={new Date(item.createdAt).toLocaleString(dateLocale(locale))}
+              detail={`${item.bytes} B${item.runId ? ` · run ${item.runId.slice(-6)}` : ""}`}
+            >
+              <GlassButton onClick={() => void restore(item.id)}>{t("restore")}</GlassButton>
+            </Row>
+          ))
+        )}
+      </Sheet>
     </div>
   );
 }

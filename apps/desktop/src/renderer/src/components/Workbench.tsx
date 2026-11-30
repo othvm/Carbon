@@ -110,6 +110,7 @@ export function Workbench() {
             <CodeEditor
               file={file.path}
               content={file.content}
+              workspaceId={workspaceId ?? ""}
               onSave={saveFile}
               onClose={() => {
                 setFile(null);
