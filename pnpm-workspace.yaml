@@ -6,3 +6,5 @@ packages:
 allowBuilds:
   electron: true
   esbuild: true
+  # Loads its bundled prebuild, or compiles ConPTY when no prebuild matches.
+  node-pty: true
