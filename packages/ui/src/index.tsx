@@ -513,39 +513,60 @@ export function Waveform({
     canvas.height = height * dpr;
     ctx.scale(dpr, dpr);
 
+    // The bars hang in open space: no panel, no frame, no fill behind them.
+    // Edges fade to nothing so the shape has no visible cut-off.
+    const still = document.documentElement.dataset.motion === "reduced";
+    const gap = Math.max(2.5, width / bars / 2.6);
+    const barWidth = Math.max(1.6, (width - gap * (bars - 1)) / bars);
+    const mid = height / 2;
     let raf = 0;
     const start = performance.now();
+
+    /** 0→1→0 across the row: full at the centre, silent at both ends. */
+    const envelope = (phase: number): number => Math.pow(Math.sin(phase * Math.PI), 0.85);
+    /** Smooth 0..1 wave, no sharp corners anywhere. */
+    const wave = (x: number): number => (1 - Math.cos(x)) / 2;
+
     const draw = (time: number): void => {
-      const t = (time - start) / 1000;
+      const t = still ? 1.4 : (time - start) / 1000;
       ctx.clearRect(0, 0, width, height);
-      const gap = 3;
-      const barWidth = Math.max(2, (width - gap * (bars - 1)) / bars);
-      const mid = height / 2;
+
+      const shimmer =
+        state === "listening"
+          ? 0.52 + Math.min(0.48, levelRef.current * 1.1)
+          : state === "speaking"
+            ? 0.95
+            : state === "thinking"
+              ? 0.44
+              : state === "working"
+                ? 0.36
+                : state === "error"
+                  ? 0.3
+                  : 0.26;
+
+      const speed = state === "speaking" ? 7.5 : state === "listening" ? 5 : 1.9;
+      ctx.shadowColor = "rgba(226,232,240,0.4)";
+      ctx.shadowBlur = state === "idle" ? 7 : 12;
+
       for (let i = 0; i < bars; i++) {
-        const phase = i / bars;
-        let amp = 0.08;
-        if (state === "listening") {
-          amp = 0.18 + Math.abs(Math.sin(t * 6 + phase * 9)) * (0.45 + levelRef.current * 1.4);
-          amp *= 0.65 + Math.sin(phase * Math.PI) * 0.6;
-        } else if (state === "speaking") {
-          amp = 0.2 + Math.abs(Math.sin(t * 9 + phase * 15)) * 0.7;
-          amp *= 0.55 + Math.sin(phase * Math.PI) * 0.7;
-        } else if (state === "thinking") {
-          amp = 0.1 + Math.abs(Math.sin(t * 2 + phase * 3)) * 0.28;
-        } else if (state === "working") {
-          amp = 0.1 + Math.abs(Math.sin(t * 4 + phase * 12)) * 0.22;
-        } else if (state === "error") {
-          amp = 0.14;
-        } else {
-          amp = 0.06 + Math.abs(Math.sin(t * 1.4 + phase * 5)) * 0.08;
-        }
-        const h = Math.max(2, amp * height);
+        const phase = bars === 1 ? 0.5 : i / (bars - 1);
+        const taper = envelope(phase);
+        // Three waves of different speeds and directions: the peaks travel
+        // instead of pulsing in place, so the shape never looks like a comb.
+        const raw =
+          (Math.sin(t * speed + phase * 10.5) +
+            Math.sin(t * speed * 1.63 - phase * 6.1 + 1.1) +
+            Math.sin(t * speed * 0.47 + i * 1.9)) /
+          3;
+        const spike = Math.pow(Math.min(1, Math.max(0, raw + 0.5) / 1.5), 1.35);
+        const loud = 0.1 + spike * shimmer * 0.88;
+        const h = Math.max(1.6, Math.min(height * 0.96, loud * taper * height));
+
         const x = i * (barWidth + gap);
-        const alpha = 0.35 + 0.55 * Math.sin(phase * Math.PI);
+        const alpha = (0.18 + 0.82 * taper) * (0.5 + 0.5 * spike);
         ctx.fillStyle = `rgba(248,250,252,${alpha.toFixed(3)})`;
-        const radius = Math.min(barWidth / 2, 2);
         ctx.beginPath();
-        ctx.roundRect(x, mid - h / 2, barWidth, h, radius);
+        ctx.roundRect(x, mid - h / 2, barWidth, h, barWidth / 2);
         ctx.fill();
       }
       raf = requestAnimationFrame(draw);
@@ -556,6 +577,7 @@ export function Waveform({
 
   return <canvas ref={canvasRef} style={{ width, height }} className="waveform" />;
 }
+
 
 export function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);

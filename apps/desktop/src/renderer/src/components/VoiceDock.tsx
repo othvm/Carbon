@@ -62,15 +62,13 @@ export function VoiceDock({
             </button>
           </div>
         </div>
-        <div className={`voice-orb ${working ? "is-working" : ""}`}>
         <Waveform
           state={state}
           level={voice.level}
-          width={working ? 148 : state === "listening" ? 260 : 190}
-          height={working ? 34 : 58}
-          bars={working ? 26 : 38}
+          width={working ? 148 : state === "listening" ? 380 : 250}
+          height={working ? 34 : 88}
+          bars={working ? 26 : 56}
         />
-      </div>
         <span className="voice-meta">
           {voice.error ? "" : meta || (wakeRequired ? t("voiceModeHint") : t("liveVoiceHint"))}
         </span>

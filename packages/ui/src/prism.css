@@ -1682,23 +1682,6 @@ textarea.text-input {
   transform: none;
   align-items: flex-start;
 }
-.voice-orb {
-  position: relative;
-  display: grid;
-  place-items: center;
-  padding: 10px 16px;
-  border-radius: 999px;
-  pointer-events: auto;
-  background: var(--surface-raised);
-  border: 1px solid var(--line-strong);
-  backdrop-filter: blur(22px);
-  box-shadow: 0 20px 50px rgb(0 0 0 / 0.45);
-  transition: padding calc(380ms * var(--motion-scale)) var(--ease), border-radius calc(380ms * var(--motion-scale)) var(--ease);
-}
-.voice-orb.is-working {
-  padding: 7px 11px;
-  border-radius: 18px;
-}
 .voice-meta {
   font-size: 10px;
   color: var(--crystal-muted);
@@ -1774,6 +1757,8 @@ textarea.text-input {
 
 .waveform {
   display: block;
+  /* the only thing around the bars is light: no box, no border, no fill */
+  filter: drop-shadow(0 0 16px rgb(226 232 240 / 0.16));
 }
 
 /* motion preference */

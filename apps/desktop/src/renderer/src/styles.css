@@ -502,12 +502,13 @@
   position: relative;
   inset: auto;
   transform: none;
-  width: min(460px, 90vw);
-  padding: 14px 16px 18px;
-  border-radius: var(--radius-xl);
-  background: var(--surface-raised);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 34px 90px rgb(0 0 0 / 0.5);
+  width: min(94vw, 780px);
+  padding: 0;
+  gap: 14px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   pointer-events: auto;
 }
 .voice-mode-head {
