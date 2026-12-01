@@ -680,6 +680,16 @@ export class Store {
       .run(status, extra?.error ?? null, extra?.provider ?? null, ended, id);
   }
 
+  /** A run cannot outlive the process that was streaming it. */
+  failInterruptedRuns(): number {
+    const result = this.db
+      .prepare(
+        "UPDATE runs SET status = 'interrupted', error = COALESCE(error, 'Interrupted by a restart'), ended_at = ? WHERE status IN ('queued','running','waiting_approval')",
+      )
+      .run(iso());
+    return Number(result.changes ?? 0);
+  }
+
   getRun(id: string): Run | undefined {
     const row = this.db.prepare("SELECT * FROM runs WHERE id = ?").get(id) as Row | undefined;
     return row ? toRun(row) : undefined;

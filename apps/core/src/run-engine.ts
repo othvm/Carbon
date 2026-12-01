@@ -28,6 +28,7 @@ export interface StartRunInput {
   subMode: SubMode;
   permission: PermissionMode;
   skills?: string[];
+  voice?: boolean;
 }
 
 class Cancelled extends Error {}
@@ -138,6 +139,7 @@ export class RunEngine {
       mode: input.mode,
       subMode: input.subMode,
       permission: input.permission,
+      voice: input.voice ?? false,
       text: input.text,
       skills: input.skills ?? [],
       attachments: input.attachments ?? [],
@@ -160,6 +162,7 @@ export class RunEngine {
     mode: Mode;
     subMode: SubMode;
     permission: PermissionMode;
+    voice: boolean;
     text: string;
     skills: string[];
     attachments: Attachment[];
@@ -200,6 +203,7 @@ export class RunEngine {
           mode: ctx.mode,
           permission: ctx.permission,
           workspaceName: ctx.workspaceName,
+          voice: ctx.voice,
           instructions: ctx.instructions,
           commands: ctx.commands,
           memory,

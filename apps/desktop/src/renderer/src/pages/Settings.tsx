@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CLOUD_PRESETS, LOCALES, cloudPreset, type Locale, type PermissionMode, type Theme } from "@carbon/protocol";
 import {
   GlassButton,
@@ -13,10 +13,19 @@ import {
 } from "@carbon/ui";
 import { apiClient } from "../api";
 import { BrainPanel, McpPanel, ServicesPanel } from "../components/Connections";
+import { KeyRows } from "../components/KeyRows";
 import { useApp } from "../store";
 import { useI18n } from "../i18n";
 
+/** `gsk_53K1…OUZ` — keys stay readable enough to tell apart, never whole. */
+const maskKey = (key: string): string =>
+  key.length <= 10 ? `…${key.slice(-3)}` : `${key.slice(0, 6)}…${key.slice(-4)}`;
+
 const gb = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+
+/** `needs_token` reads like a machine enum; the row should read like a status. */
+const statusLabel = (status?: string): string =>
+  status ? `${status.charAt(0).toUpperCase()}${status.slice(1).replace(/_/g, " ")}` : "Stopped";
 
 function KnowledgePanel() {
   const { t } = useI18n();
@@ -67,6 +76,8 @@ function KnowledgePanel() {
   const remove = async (source: string): Promise<void> => {
     if (!workspaceId) return;
     await apiClient.removeKnowledgeDoc(workspaceId, source).catch(() => undefined);
+    // The last ingest message describes a row that is now gone.
+    setStatus("");
     load();
   };
 
@@ -74,13 +85,13 @@ function KnowledgePanel() {
     <>
       {docs.length === 0 ? <p className="hint">{t("noKnowledge")}</p> : null}
       {docs.map((doc) => (
-        <Row key={doc.source} label={doc.source} detail={`${doc.chunks} ${t("chunks")}`} icon="book">
+        <Row key={doc.source} label={doc.source} detail={`${doc.chunks} ${doc.chunks === 1 ? "chunk" : t("chunks")}`} icon="book">
           <button type="button" className="icon-button" onClick={() => void remove(doc.source)} aria-label={t("remove")}>
             <Icon name="close" size={12} />
           </button>
         </Row>
       ))}
-      <div className="row-inline" style={{ marginTop: 8 }}>
+      <div className="row-inline">
         <input
           className="text-input"
           value={pageUrl}
@@ -91,15 +102,59 @@ function KnowledgePanel() {
           }}
           aria-label={t("indexPage")}
         />
-        <GlassButton onClick={() => void addPage()} disabled={busy || !pageUrl.trim()}>
+        <GlassButton variant="primary" onClick={() => void addPage()} disabled={busy || !pageUrl.trim()}>
           {busy ? "…" : t("indexPage")}
         </GlassButton>
-        <GlassButton onClick={() => void clear()} disabled={busy || docs.length === 0}>
+        <GlassButton variant="ghost" onClick={() => void clear()} disabled={busy || docs.length === 0}>
           {t("clear")}
         </GlassButton>
       </div>
       {status ? <p className="tiny muted">{status}</p> : null}
     </>
+  );
+}
+
+/**
+ * A channel is a closed row until you open it: name, status and its switch stay
+ * visible, its token fields and actions appear on demand.
+ */
+function ChannelBlock({
+  title,
+  status,
+  enabled,
+  onEnabled,
+  children,
+}: {
+  title: string;
+  status: string;
+  enabled: boolean;
+  onEnabled: (enabled: boolean) => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className={`channel ${open ? "is-open" : ""}`}>
+      <div className="channel-head">
+        <button
+          type="button"
+          className="channel-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span className="row-icon">
+            <Icon name="globe" size={17} />
+          </span>
+          <span className="row-text">
+            <span className="row-label">{title}</span>
+            <span className="row-detail">{status}</span>
+          </span>
+          <Icon name="chevronDown" size={15} className="group-chevron" />
+        </button>
+        <ToggleSwitch label={title} checked={enabled} onChange={onEnabled} />
+      </div>
+      {open ? <div className="channel-body">{children}</div> : null}
+    </div>
   );
 }
 
@@ -118,7 +173,6 @@ export function Settings() {
 
   const telegram = channels.find((channel) => channel.kind === "telegram");
   const discord = channels.find((channel) => channel.kind === "discord");
-  const slack = channels.find((channel) => channel.kind === "slack");
   const [mode, setMode] = useState(settings?.engine.mode ?? "auto");
   const [localUrl, setLocalUrl] = useState(settings?.engine.local.url ?? "http://127.0.0.1:11434");
   const [localModel, setLocalModel] = useState(settings?.engine.local.model ?? "");
@@ -126,6 +180,10 @@ export function Settings() {
   const [baseUrl, setBaseUrl] = useState(settings?.engine.cloud.baseUrl ?? "");
   const [cloudModel, setCloudModel] = useState(settings?.engine.cloud.model ?? "");
   const [keysText, setKeysText] = useState((settings?.engine.cloud.keys ?? []).join("\n"));
+  const engineKeys = keysText
+    .split("\n")
+    .map((key) => key.trim())
+    .filter(Boolean);
   const [cloudModels, setCloudModels] = useState<string[]>([]);
   const [cloudBusy, setCloudBusy] = useState(false);
   const [temperature, setTemperature] = useState(settings?.engine.temperature ?? 0.4);
@@ -138,11 +196,6 @@ export function Settings() {
   const [discordAllowed, setDiscordAllowed] = useState("");
   const [discordPermission, setDiscordPermission] = useState<PermissionMode>("read-only");
   const [discordWorkspace, setDiscordWorkspace] = useState("");
-  const [slackToken, setSlackToken] = useState("");
-  const [slackAppToken, setSlackAppToken] = useState("");
-  const [slackAllowed, setSlackAllowed] = useState("");
-  const [slackPermission, setSlackPermission] = useState<PermissionMode>("read-only");
-  const [slackWorkspace, setSlackWorkspace] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -173,15 +226,6 @@ export function Settings() {
     setDiscordPermission(discord.permission);
     setDiscordWorkspace(discord.workspaceId || workspaces[0]?.id || "");
   }, [discord?.id]);
-
-  useEffect(() => {
-    if (!slack) return;
-    setSlackToken(slack.config.token ?? "");
-    setSlackAppToken(slack.config.appToken ?? "");
-    setSlackAllowed(slack.config.allowedChatIds ?? "");
-    setSlackPermission(slack.permission);
-    setSlackWorkspace(slack.workspaceId || workspaces[0]?.id || "");
-  }, [slack?.id]);
 
   if (!settings) return null;
 
@@ -265,34 +309,10 @@ export function Settings() {
     }
   };
 
-  const saveSlack = async (enabled = slack?.enabled ?? false): Promise<void> => {
-    setBusy(true);
-    try {
-      await saveChannel({
-        id: slack?.id,
-        kind: "slack",
-        name: "Slack",
-        enabled,
-        workspaceId: slackWorkspace || workspaces[0]?.id || "",
-        permission: slackPermission,
-        config: {
-          token: slackToken.trim(),
-          appToken: slackAppToken.trim(),
-          allowedChatIds: slackAllowed.trim(),
-        },
-      });
-      setToast(t(enabled ? "slackEnabled" : "telegramSaved"));
-    } catch (error) {
-      setToast(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="main-inner">
       <GroupedList>
-        <Group title={t("appearance")}>
+        <Group collapsible title={t("appearance")}>
           <Row label={t("theme")}>
             <SegmentedControl<Theme>
               value={settings.appearance.theme}
@@ -356,7 +376,7 @@ export function Settings() {
           </div>
         </Group>
 
-        <Group title={t("engine")}>
+        <Group collapsible title={t("engine")}>
           <Row label={t("engineMode")} detail={engineStatus ? engineStatus.active.model : undefined}>
             <SegmentedControl<"auto" | "local" | "cloud" | "echo">
               value={settings.engine.mode}
@@ -457,32 +477,36 @@ export function Settings() {
               </div>
               <div className="field">
                 <label>{t("apiKey")}</label>
-                <textarea
-                  className="text-input settings-textarea"
-                  rows={3}
-                  value={keysText}
-                  onChange={(event) => setKeysText(event.target.value)}
-                  placeholder="sk-…"
-                  spellCheck={false}
+                <KeyRows
+                  items={engineKeys.map(maskKey)}
+                  onMove={(from, to) => {
+                    const next = [...engineKeys];
+                    const [moved] = next.splice(from, 1);
+                    if (!moved) return;
+                    next.splice(to, 0, moved);
+                    setKeysText(next.join("\n"));
+                  }}
+                  onRemove={(index) => setKeysText(engineKeys.filter((_, at) => at !== index).join("\n"))}
+                  onAdd={(key) => setKeysText([...engineKeys, key].join("\n"))}
                 />
-                <span className="hint">{t("keysHint")}</span>
+                <span className="hint">{t("keysOrderHint")}</span>
               </div>
             </>
           ) : null}
 
-          <Row label={t("temperature")}>
-            <span className="mono muted">{temperature.toFixed(1)}</span>
-            <div style={{ width: 110 }}>
-              <RangeInput
-                label={t("temperature")}
-                min={0}
-                max={1.5}
-                step={0.1}
-                value={temperature}
-                onChange={setTemperature}
-              />
-            </div>
-          </Row>
+          <div className="field">
+            <label>
+              {t("temperature")} · {temperature.toFixed(1)}
+            </label>
+            <RangeInput
+              label={t("temperature")}
+              min={0}
+              max={1.5}
+              step={0.1}
+              value={temperature}
+              onChange={setTemperature}
+            />
+          </div>
           <div className="form-actions">
             <GlassButton variant="primary" onClick={() => void saveEngine()}>
               {t("saveEngine")}
@@ -495,23 +519,23 @@ export function Settings() {
           </div>
         </Group>
 
-        <Group title={t("brainGroup")} footer={t("brainHint")}>
+        <Group collapsible title={t("brainGroup")} footer={t("brainHint")}>
           <BrainPanel />
         </Group>
 
-        <Group title={t("mcpGroup")} footer={t("mcpHint")}>
+        <Group collapsible title={t("mcpGroup")} footer={t("mcpHint")}>
           <McpPanel />
         </Group>
 
-        <Group title={t("apisGroup")} footer={t("servicesHint")}>
+        <Group collapsible title={t("apisGroup")} footer={t("servicesHint")}>
           <ServicesPanel />
         </Group>
 
-        <Group title={t("knowledgeGroup")} footer={t("knowledgeHint")}>
+        <Group collapsible title={t("knowledgeGroup")} footer={t("knowledgeHint")}>
           <KnowledgePanel />
         </Group>
 
-        <Group title={t("permissionsTitle")}>
+        <Group collapsible title={t("permissionsTitle")}>
           <Row label={t("defaultMode")}>
             <PrismSelect<PermissionMode>
               value={settings.permissions.defaultMode}
@@ -527,7 +551,7 @@ export function Settings() {
           </Row>
         </Group>
 
-        <Group title={t("voiceTitle")}>
+        <Group collapsible title={t("voiceTitle")}>
           <Row label={t("navVoice")}>
             <ToggleSwitch
               label={t("navVoice")}
@@ -604,216 +628,135 @@ export function Settings() {
           <p className="hint">{voiceSupported ? t("voiceFooter") : t("voiceUnsupported")}</p>
         </Group>
 
-        <Group title={t("channels")}>
-          <Row label={t("telegramEnable")} detail={telegram?.status ?? "stopped"} icon="globe">
-            <ToggleSwitch
-              label="Telegram"
-              checked={telegram?.enabled ?? false}
-              onChange={(enabled) => void saveTelegram(enabled)}
-            />
-          </Row>
-          <div className="field">
-            <label>{t("botToken")}</label>
-            <input
-              className="text-input"
-              type="password"
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
-              placeholder="123456:ABC…"
-              autoComplete="off"
-            />
-            <span className="hint">{t("tokenHint")}</span>
-          </div>
-          <Row label={t("permissionCap")}>
-            <PrismSelect<PermissionMode>
-              value={channelPermission}
-              onChange={setChannelPermission}
-              options={[
-                { value: "read-only", label: t("readOnly") },
-                { value: "ask", label: t("ask") },
-                { value: "auto", label: t("auto") },
-                { value: "full", label: t("full") },
-              ]}
-              compact
-            />
-          </Row>
-          <div className="field">
-            <label>{t("defaultWorkspace")}</label>
-            <PrismSelect<string>
-              value={channelWorkspace || workspaces[0]?.id || ""}
-              onChange={setChannelWorkspace}
-              options={workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name }))}
-            />
-          </div>
-          <div className="field">
-            <label>{t("allowedChats")}</label>
-            <input className="text-input" value={allowed} onChange={(event) => setAllowed(event.target.value)} />
-          </div>
-          <Row label={t("pairingCode")} detail={t("pairingHint")}>
-            <span className="mono">{telegram?.config.pairingCode ?? "—"}</span>
-          </Row>
-          <div className="form-actions">
-            <GlassButton variant="primary" onClick={() => void saveTelegram()} disabled={busy}>
-              {t("saveConnect")}
-            </GlassButton>
-            <GlassButton
-              onClick={() => {
-                if (!telegram) return;
-                void testChannel(telegram.id).then((message) => setToast(message));
-              }}
-            >
-              {t("testConnection")}
-            </GlassButton>
-          </div>
+        <Group collapsible title={t("channels")}>
+          <ChannelBlock
+            title={t("telegramEnable")}
+            status={statusLabel(telegram?.status)}
+            enabled={telegram?.enabled ?? false}
+            onEnabled={(enabled) => void saveTelegram(enabled)}
+          >
+            <div className="field">
+              <label>{t("botToken")}</label>
+              <input
+                className="text-input"
+                type="password"
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+                placeholder="123456:ABC…"
+                autoComplete="off"
+              />
+              <span className="hint">{t("tokenHint")}</span>
+            </div>
+            <Row label={t("permissionCap")}>
+              <PrismSelect<PermissionMode>
+                value={channelPermission}
+                onChange={setChannelPermission}
+                options={[
+                  { value: "read-only", label: t("readOnly") },
+                  { value: "ask", label: t("ask") },
+                  { value: "auto", label: t("auto") },
+                  { value: "full", label: t("full") },
+                ]}
+                compact
+              />
+            </Row>
+            <div className="field">
+              <label>{t("defaultWorkspace")}</label>
+              <PrismSelect<string>
+                value={channelWorkspace || workspaces[0]?.id || ""}
+                onChange={setChannelWorkspace}
+                options={workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name }))}
+              />
+            </div>
+            <div className="field">
+              <label>{t("allowedChats")}</label>
+              <input className="text-input" value={allowed} onChange={(event) => setAllowed(event.target.value)} />
+            </div>
+            <Row label={t("pairingCode")} detail={t("pairingHint")}>
+              <span className="mono">{telegram?.config.pairingCode ?? "—"}</span>
+            </Row>
+            <div className="form-actions">
+              <GlassButton variant="primary" onClick={() => void saveTelegram()} disabled={busy}>
+                {t("saveConnect")}
+              </GlassButton>
+              <GlassButton
+                onClick={() => {
+                  if (!telegram) return;
+                  void testChannel(telegram.id).then((message) => setToast(message));
+                }}
+              >
+                {t("testConnection")}
+              </GlassButton>
+            </div>
+          </ChannelBlock>
+
+          <ChannelBlock
+            title={t("discordEnable")}
+            status={statusLabel(discord?.status)}
+            enabled={discord?.enabled ?? false}
+            onEnabled={(enabled) => void saveDiscord(enabled)}
+          >
+            <div className="field">
+              <label>{t("botToken")}</label>
+              <input
+                className="text-input"
+                type="password"
+                value={discordToken}
+                onChange={(event) => setDiscordToken(event.target.value)}
+                placeholder="MTIz…"
+                autoComplete="off"
+              />
+              <span className="hint">{t("discordTokenHint")}</span>
+            </div>
+            <Row label={t("permissionCap")}>
+              <PrismSelect<PermissionMode>
+                value={discordPermission}
+                onChange={setDiscordPermission}
+                options={[
+                  { value: "read-only", label: t("readOnly") },
+                  { value: "ask", label: t("ask") },
+                  { value: "auto", label: t("auto") },
+                  { value: "full", label: t("full") },
+                ]}
+                compact
+              />
+            </Row>
+            <div className="field">
+              <label>{t("defaultWorkspace")}</label>
+              <PrismSelect<string>
+                value={discordWorkspace || workspaces[0]?.id || ""}
+                onChange={setDiscordWorkspace}
+                options={workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name }))}
+              />
+            </div>
+            <div className="field">
+              <label>{t("allowedChats")}</label>
+              <input
+                className="text-input"
+                value={discordAllowed}
+                onChange={(event) => setDiscordAllowed(event.target.value)}
+                placeholder="123456789012345678"
+              />
+            </div>
+            <Row label={t("pairingCode")} detail={t("pairingHint")}>
+              <span className="mono">{discord?.config.pairingCode ?? "—"}</span>
+            </Row>
+            <div className="form-actions">
+              <GlassButton variant="primary" onClick={() => void saveDiscord()} disabled={busy}>
+                {t("saveConnect")}
+              </GlassButton>
+              <GlassButton
+                onClick={() => {
+                  if (!discord) return;
+                  void testChannel(discord.id).then((message) => setToast(message));
+                }}
+              >
+                {t("testConnection")}
+              </GlassButton>
+            </div>
+          </ChannelBlock>
         </Group>
 
-        <Group title="Discord">
-          <Row label={t("discordEnable")} detail={discord?.status ?? "stopped"} icon="globe">
-            <ToggleSwitch
-              label="Discord"
-              checked={discord?.enabled ?? false}
-              onChange={(enabled) => void saveDiscord(enabled)}
-            />
-          </Row>
-          <div className="field">
-            <label>{t("botToken")}</label>
-            <input
-              className="text-input"
-              type="password"
-              value={discordToken}
-              onChange={(event) => setDiscordToken(event.target.value)}
-              placeholder="MTIz…"
-              autoComplete="off"
-            />
-            <span className="hint">{t("discordTokenHint")}</span>
-          </div>
-          <Row label={t("permissionCap")}>
-            <PrismSelect<PermissionMode>
-              value={discordPermission}
-              onChange={setDiscordPermission}
-              options={[
-                { value: "read-only", label: t("readOnly") },
-                { value: "ask", label: t("ask") },
-                { value: "auto", label: t("auto") },
-                { value: "full", label: t("full") },
-              ]}
-              compact
-            />
-          </Row>
-          <div className="field">
-            <label>{t("defaultWorkspace")}</label>
-            <PrismSelect<string>
-              value={discordWorkspace || workspaces[0]?.id || ""}
-              onChange={setDiscordWorkspace}
-              options={workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name }))}
-            />
-          </div>
-          <div className="field">
-            <label>{t("allowedChats")}</label>
-            <input
-              className="text-input"
-              value={discordAllowed}
-              onChange={(event) => setDiscordAllowed(event.target.value)}
-              placeholder="123456789012345678"
-            />
-          </div>
-          <Row label={t("pairingCode")} detail={t("pairingHint")}>
-            <span className="mono">{discord?.config.pairingCode ?? "—"}</span>
-          </Row>
-          <div className="form-actions">
-            <GlassButton variant="primary" onClick={() => void saveDiscord()} disabled={busy}>
-              {t("saveConnect")}
-            </GlassButton>
-            <GlassButton
-              onClick={() => {
-                if (!discord) return;
-                void testChannel(discord.id).then((message) => setToast(message));
-              }}
-            >
-              {t("testConnection")}
-            </GlassButton>
-          </div>
-        </Group>
-
-        <Group title="Slack">
-          <Row label={t("slackEnable")} detail={slack?.status ?? "stopped"} icon="globe">
-            <ToggleSwitch
-              label="Slack"
-              checked={slack?.enabled ?? false}
-              onChange={(enabled) => void saveSlack(enabled)}
-            />
-          </Row>
-          <div className="field">
-            <label>{t("botToken")}</label>
-            <input
-              className="text-input"
-              type="password"
-              value={slackToken}
-              onChange={(event) => setSlackToken(event.target.value)}
-              placeholder="xoxb-…"
-              autoComplete="off"
-            />
-            <span className="hint">{t("slackBotTokenHint")}</span>
-          </div>
-          <div className="field">
-            <label>{t("slackAppToken")}</label>
-            <input
-              className="text-input"
-              type="password"
-              value={slackAppToken}
-              onChange={(event) => setSlackAppToken(event.target.value)}
-              placeholder="xapp-…"
-              autoComplete="off"
-            />
-            <span className="hint">{t("slackAppTokenHint")}</span>
-          </div>
-          <Row label={t("permissionCap")}>
-            <PrismSelect<PermissionMode>
-              value={slackPermission}
-              onChange={setSlackPermission}
-              options={[
-                { value: "read-only", label: t("readOnly") },
-                { value: "ask", label: t("ask") },
-                { value: "auto", label: t("auto") },
-                { value: "full", label: t("full") },
-              ]}
-              compact
-            />
-          </Row>
-          <div className="field">
-            <label>{t("defaultWorkspace")}</label>
-            <PrismSelect<string>
-              value={slackWorkspace || workspaces[0]?.id || ""}
-              onChange={setSlackWorkspace}
-              options={workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name }))}
-            />
-          </div>
-          <div className="field">
-            <label>{t("allowedChats")}</label>
-            <input
-              className="text-input"
-              value={slackAllowed}
-              onChange={(event) => setSlackAllowed(event.target.value)}
-              placeholder="D0123456789"
-            />
-          </div>
-          <Row label={t("pairingCode")} detail={t("pairingHint")}>
-            <span className="mono">{slack?.config.pairingCode ?? "—"}</span>
-          </Row>
-          <div className="form-actions">
-            <GlassButton variant="primary" onClick={() => void saveSlack()} disabled={busy}>
-              {t("saveConnect")}
-            </GlassButton>
-            <GlassButton
-              onClick={() => {
-                if (!slack) return;
-                void testChannel(slack.id).then((message) => setToast(message));
-              }}
-            >
-              {t("testConnection")}
-            </GlassButton>
-          </div>
-        </Group>
       </GroupedList>
     </div>
   );

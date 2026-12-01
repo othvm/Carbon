@@ -24,15 +24,6 @@ export function TitleBar() {
         <span>{engine ? `${engine.label} · ${engine.model}` : `Carbon · ${mode}`}</span>
       </div>
       <div className="tb-right">
-        <button
-          type="button"
-          className="tb-button"
-          title={`${t("navQuickBar")} (Ctrl+Shift+Space)`}
-          aria-label={t("navQuickBar")}
-          onClick={() => void window.carbon?.openBar()}
-        >
-          <Icon name="bolt" size={13} />
-        </button>
         <button type="button" className="tb-button" onClick={() => act("minimize")} aria-label={t("minimize")}>
           <Icon name="minimize" size={13} />
         </button>

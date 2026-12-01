@@ -4,6 +4,7 @@ export function systemPrompt(input: {
   mode: Mode;
   permission: PermissionMode;
   workspaceName: string;
+  voice?: boolean;
   instructions: string;
   commands: string;
   memory: string[];
@@ -36,6 +37,18 @@ export function systemPrompt(input: {
     input.permission === "ask" ? "Sensitive tools pause for explicit user approval." : "",
   ].filter(Boolean);
 
+  // Speech: English out of the local Jarvis-style voice, short enough to listen to.
+  const voiceRules = input.voice
+    ? [
+        "VOICE MODE: the user is talking to you out loud and your reply will be spoken.",
+        "Answer in English no matter which language the user spoke.",
+        "Sound like Jarvis: calm, precise and lightly warm. Use one to three short sentences.",
+        "No markdown, no lists, no code blocks, no emoji; write only words meant to be heard.",
+        "Do not call tools: the user is speaking and expects an immediate spoken answer. If something needs doing, say what you would do and offer to do it.",
+        "Never echo words the user said in another language; the voice reads English only.",
+      ]
+    : [];
+
   const workspace = [
     `WORKSPACE: ${input.workspaceName}`,
     input.instructions.trim() ? `WORKSPACE INSTRUCTIONS:\n${input.instructions.trim()}` : "",
@@ -53,5 +66,19 @@ export function systemPrompt(input: {
 
   const memory = input.memory.length > 0 ? [`MEMORY:\n${input.memory.map((m) => `- ${m}`).join("\n")}`] : [];
 
-  return [...shared, "", ...modeRules, "", ...permissionRules, "", ...workspace, "", ...knowledge, "", ...memory].join("\n");
+  return [
+    ...shared,
+    "",
+    ...modeRules,
+    "",
+    ...permissionRules,
+    "",
+    ...voiceRules,
+    "",
+    ...workspace,
+    "",
+    ...knowledge,
+    "",
+    ...memory,
+  ].join("\n");
 }

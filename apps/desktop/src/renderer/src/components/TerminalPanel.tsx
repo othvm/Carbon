@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { Icon } from "@carbon/ui";
 import { apiClient } from "../api";
@@ -32,23 +33,49 @@ function ShellSurface({ id }: { id: string }) {
       theme: terminalTheme(),
       convertEol: false,
     });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
     term.open(host.current);
     term.focus();
+
+    // Full-screen programs draw for the PTY's size, so it must match xterm's.
+    let cols = 0;
+    let rows = 0;
+    const syncSize = (): void => {
+      const box = host.current?.getBoundingClientRect();
+      if (!box || box.width < 40 || box.height < 40) return;
+      try {
+        fit.fit();
+      } catch {
+        return;
+      }
+      if (term.cols === cols && term.rows === rows) return;
+      cols = term.cols;
+      rows = term.rows;
+      void apiClient.terminalResize(id, cols, rows).catch(() => undefined);
+    };
+    syncSize();
+    const resizer = new ResizeObserver(() => syncSize());
+    resizer.observe(host.current);
+
     let cursor = 0;
     let stopped = false;
+    let timer = 0;
 
+    // One request at a time: overlapping reads would replay the same bytes.
     const pull = async (): Promise<void> => {
+      if (stopped) return;
       try {
         const result = await apiClient.terminalRead(id, cursor);
         if (stopped) return;
         if (result.data) term.write(result.data);
         cursor = result.cursor;
-        if (!result.alive) window.clearInterval(timer);
+        if (!result.alive) return;
       } catch {
-        window.clearInterval(timer);
+        return;
       }
+      timer = window.setTimeout(() => void pull(), 120);
     };
-    const timer = window.setInterval(() => void pull(), 120);
     void pull();
 
     const typing = term.onData((data) => {
@@ -61,7 +88,8 @@ function ShellSurface({ id }: { id: string }) {
 
     return () => {
       stopped = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
+      resizer.disconnect();
       typing.dispose();
       observer.disconnect();
       term.dispose();

@@ -22,7 +22,6 @@ Honest snapshot of what exists in `apps/` today. Anything not listed here is not
 | Library | artifacts from tool runs |
 | Channels | Telegram adapter with allowlist and pairing, configured in Settings |
 | Desktop | Electron shell, Monolith identity, 9 languages with RTL, Auto/Light/Dark, motion controls |
-| Quick Bar | separate always-on-top window on `Ctrl+Shift+Space` |
 | Voice | in-app waveform, mic input, wake word and speech synthesis via Web Speech |
 | CLI | status, chat, threads, routines, shortcut |
 

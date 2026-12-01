@@ -54,6 +54,11 @@ export default function App() {
     return applyAppearance(settings);
   }, [settings]);
 
+  // Live conversation defaults to a British male Kokoro voice (Jarvis-like);
+  // an explicitly chosen voice in Settings still wins.
+  const configuredVoice = settings?.voice.kokoroVoice ?? "af_heart";
+  const voiceName = voiceMode && configuredVoice === "af_heart" ? "bm_george" : configuredVoice;
+
   const voice = useVoice({
     enabled: settings?.voice.enabled ?? false,
     wakeWord: settings?.voice.wakeWord ?? "carbon",
@@ -61,10 +66,12 @@ export default function App() {
     speakReplies: settings?.voice.speakReplies ?? false,
     tts: settings?.voice.tts ?? "system",
     kokoroUrl: settings?.voice.kokoroUrl ?? "http://127.0.0.1:8880",
-    kokoroVoice: settings?.voice.kokoroVoice ?? "af_heart",
+    kokoroVoice: voiceName,
     sttUrl: settings?.voice.sttUrl ?? "",
     sttModel: settings?.voice.sttModel ?? "whisper-1",
-    onCommand: (text) => void send(text, []),
+    detectLanguage: voiceMode,
+    requireWake: !voiceMode,
+    onCommand: (text) => void send(text, [], { voice: voiceMode }),
   });
 
   const lastAssistant = useMemo(() => {
@@ -267,6 +274,7 @@ export default function App() {
               <VoiceDock
                 voice={voice}
                 busy={busy}
+                wakeRequired={false}
                 onClose={() => {
                   setVoiceMode(false);
                   voice.stop();

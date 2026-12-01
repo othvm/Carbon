@@ -23,7 +23,7 @@ window wrapped around an API.
 - **Prism Glass identity:** monochrome smoked glass, iOS-style controls, Auto/Light/Dark themes and a
   motion system; Arabic, English, German, French, Italian, Portuguese, Chinese, Japanese and Turkish
   with live RTL/LTR switching.
-- **All surfaces on the same core:** Desktop · Quick Bar (`Ctrl+Shift+Space`) · `carbon` CLI. Voice
+- **All surfaces on the same core:** Desktop · `carbon` CLI. Voice
   lives inside the app. Telegram is configured from Settings and talks to the same daemon.
 - **No feature without a backend path:** a page that is not implemented says so instead of showing
   dead buttons.
@@ -43,9 +43,9 @@ Carbon/
 │   │       ├── services.ts       # API keys for external services
 │   │       ├── integrations.ts   # the tools those services expose
 │   │       └── mcp/              # discovery, client, manager, Carbon as an MCP server
-│   ├── desktop/              # Electron main + preload, React renderer, Quick Bar
+│   ├── desktop/              # Electron main + preload, React renderer
 │   │   └── src/renderer/src/
-│   │       ├── pages/            # Home, Projects, Library, Routines, Tracking, Skills, Settings, QuickBar
+│   │       ├── pages/            # Home, Projects, Library, Routines, Tracking, Skills, Settings
 │   │       └── components/       # Composer, Sidebar, ThreadView, Workbench, Connections, VoiceDock
 │   └── cli/                  # `carbon` client for the same daemon
 ├── packages/

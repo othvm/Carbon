@@ -1,12 +1,11 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, session, shell } from "electron";
 
 let mainWindow: BrowserWindow | null = null;
-let barWindow: BrowserWindow | null = null;
 let core: ChildProcess | null = null;
 let connection = { baseUrl: "", token: randomBytes(24).toString("hex") };
 
@@ -131,72 +130,6 @@ function createMainWindow(): void {
   }
 }
 
-function createBarWindow(): void {
-  if (barWindow) return;
-  barWindow = new BrowserWindow({
-    width: 860,
-    height: 96,
-    frame: false,
-    transparent: true,
-    resizable: false,
-    show: false,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    hasShadow: false,
-    backgroundColor: "#00000000",
-    webPreferences: {
-      preload: path.join(__dirname, "../preload/index.js"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-    },
-  });
-  barWindow.setAlwaysOnTop(true, "screen-saver");
-  barWindow.on("blur", () => barWindow?.hide());
-
-  if (process.env.ELECTRON_RENDERER_URL) {
-    void barWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}#/bar`);
-  } else {
-    void barWindow.loadFile(path.join(__dirname, "../renderer/index.html"), { hash: "/bar" });
-  }
-}
-
-function toggleBar(): void {
-  if (!barWindow) createBarWindow();
-  if (!barWindow) return;
-  if (barWindow.isVisible()) barWindow.hide();
-  else {
-    barWindow.center();
-    barWindow.show();
-    barWindow.focus();
-  }
-}
-
-function createShortcut(): { ok: boolean; path: string; message?: string } {
-  const link = path.join(app.getPath("desktop"), "Carbon.lnk");
-  const target = process.execPath;
-  const args = app.isPackaged ? "" : `"${app.getAppPath()}"`;
-  const workDir = app.isPackaged ? path.dirname(process.execPath) : app.getAppPath();
-  const icon = path.join(app.getAppPath(), "resources/carbon.ico");
-  const script = `
-$W = New-Object -ComObject WScript.Shell
-$S = $W.CreateShortcut('${link.replace(/'/g, "''")}')
-$S.TargetPath = '${target.replace(/'/g, "''")}'
-$S.Arguments = '${args.replace(/'/g, "''")}'
-$S.WorkingDirectory = '${workDir.replace(/'/g, "''")}'
-$S.IconLocation = '${icon.replace(/'/g, "''")},0'
-$S.Description = 'Carbon'
-$S.Save()
-`;
-  try {
-    const escaped = Buffer.from(script, "utf16le").toString("base64");
-    execFileSync("powershell.exe", ["-NoProfile", "-EncodedCommand", escaped], { windowsHide: true });
-    return { ok: true, path: link };
-  } catch (error) {
-    return { ok: false, path: link, message: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 app.whenReady().then(async () => {
   app.setAppUserModelId("com.carbon.desktop");
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
@@ -215,7 +148,6 @@ app.whenReady().then(async () => {
     }
     if (action === "close") mainWindow.close();
   });
-  ipcMain.handle("carbon:open-bar", () => toggleBar());
   ipcMain.handle("carbon:pick-folder", async () => {
     if (!mainWindow) return { ok: false as const };
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -226,16 +158,8 @@ app.whenReady().then(async () => {
     if (result.canceled || !picked) return { ok: false as const };
     return { ok: true as const, path: picked, name: path.basename(picked) };
   });
-  ipcMain.handle("carbon:shortcut", () => createShortcut());
-  ipcMain.handle("carbon:write-text", (_event, content: string) => {
-    const file = path.join(app.getPath("documents"), "carbon-export.txt");
-    writeFileSync(file, content, "utf8");
-    return file;
-  });
 
   createMainWindow();
-
-  globalShortcut.register("CommandOrControl+Shift+Space", toggleBar);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();

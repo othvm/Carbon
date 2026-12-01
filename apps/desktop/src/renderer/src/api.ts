@@ -76,6 +76,8 @@ export interface BrainProviderView {
   models: string[];
   model: string;
   keyCount: number;
+  /** Priority order, masked by the core. */
+  maskedKeys: string[];
   enabled: boolean;
   ready: boolean;
   priority: number;
@@ -200,6 +202,9 @@ export const apiClient = {
       models?: string[];
       keys?: string[];
       priority?: number;
+      keyMove?: { from: number; to: number };
+      keyRemove?: number;
+      keyAdd?: string;
     }>,
   ) => api<BrainResponse>("/api/brain", { method: "PATCH", body: JSON.stringify({ providers }) }),
   testBrain: (id?: string) =>
@@ -309,6 +314,11 @@ export const apiClient = {
     api<{ ok: boolean }>(`/api/terminals/${encodeURIComponent(id)}/write`, {
       method: "POST",
       body: JSON.stringify({ data }),
+    }),
+  terminalResize: (id: string, cols: number, rows: number) =>
+    api<{ ok: boolean }>(`/api/terminals/${encodeURIComponent(id)}/resize`, {
+      method: "POST",
+      body: JSON.stringify({ cols, rows }),
     }),
   terminalClose: (id: string) =>
     api<{ ok: boolean }>(`/api/terminals/${encodeURIComponent(id)}`, { method: "DELETE" }),

@@ -43,6 +43,7 @@ export function Composer({ voice }: { voice: VoiceApi }) {
   const queueSend = useApp((s) => s.queueSend);
   const interruptAndSend = useApp((s) => s.interruptAndSend);
   const setVoiceMode = useApp((s) => s.setVoiceMode);
+  const voiceMode = useApp((s) => s.voiceMode);
   const setPage = useApp((s) => s.setPage);
   const setToast = useApp((s) => s.setToast);
   const patchSettings = useApp((s) => s.patchSettings);
@@ -210,8 +211,9 @@ export function Composer({ voice }: { voice: VoiceApi }) {
 
   const openVoiceMode = (): void => {
     setVoiceMode(true);
-    if (!settings?.voice.enabled && settings) {
-      void patchSettings({ voice: { ...settings.voice, enabled: true } });
+    // A conversation you talk to must also answer out loud.
+    if (settings && (!settings.voice.enabled || !settings.voice.speakReplies)) {
+      void patchSettings({ voice: { ...settings.voice, enabled: true, speakReplies: true } });
     }
     if (voice.phase === "off") void voice.start();
   };
@@ -320,9 +322,6 @@ export function Composer({ voice }: { voice: VoiceApi }) {
                 <button type="button" onClick={() => void addFolder()}>
                   <Icon name="folder" size={15} /> {t("uploadFolder")}
                 </button>
-                <button type="button" onClick={openVoiceMode}>
-                  <Icon name="waveform" size={15} /> {t("navVoice")}
-                </button>
                 <button type="button" onClick={openSkills}>
                   <Icon name="sparkles" size={15} /> {t("navSkills")}
                 </button>
@@ -359,6 +358,16 @@ export function Composer({ voice }: { voice: VoiceApi }) {
           <div className="composer-spacer" />
 
           {uploading ? <span className="tiny muted">{t("loading")}</span> : null}
+
+          <button
+            type="button"
+            className={`composer-icon ${voiceMode ? "is-on" : ""}`}
+            onClick={openVoiceMode}
+            title={t("liveVoice")}
+            aria-label={t("liveVoice")}
+          >
+            <Icon name="waveform" size={18} />
+          </button>
 
           <button
             type="button"

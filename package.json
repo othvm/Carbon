@@ -21,6 +21,7 @@
     "sync:providers": "node scripts/sync-providers.mjs",
     "sync:models": "node scripts/sync-models.mjs",
     "carbon": "node apps/cli/src/index.ts",
+    "voice:local": "python tools/local-voice/server.py",
     "shortcut": "node apps/cli/src/index.ts shortcut"
   },
   "devDependencies": {

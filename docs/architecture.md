@@ -50,7 +50,7 @@ crash leaves a resumable `runs` row rather than lost output.
 - `App.tsx` — shell: rail, sidebar, main header, page switch.
 - `store.ts` — the single client store (settings, threads, runs, channels, workspaces, toasts).
 - `api.ts` — typed client; base URL and token come from the Electron bridge or the dev fallback.
-- `pages/` — one file per surface: Home, Projects, Library, Routines, Tracking, Skills, Settings, QuickBar.
+- `pages/` — one file per surface: Home, Projects, Library, Routines, Tracking, Skills, Settings.
 - `components/` — Composer, Sidebar, ThreadView, Workbench, Connections (brain/MCP/services), TitleBar, VoiceDock.
 - `i18n.ts` — 9 locales; `ar` is the reference for RTL.
 - `styles.css` — app-level layout and components; identity tokens live in `packages/ui/src/prism.css`.

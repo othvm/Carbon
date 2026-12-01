@@ -194,6 +194,8 @@ export const SendMessageInput = z.object({
   attachments: z.array(AttachmentSchema).default([]),
   /** Selected skills (tool names). Empty means the mode's default set. */
   skills: z.array(z.string().min(1).max(80)).max(40).default([]),
+  /** The user is speaking aloud: answer in English, short and easy to read out. */
+  voice: z.boolean().optional(),
 });
 export type SendMessageInput = z.infer<typeof SendMessageInput>;
 
@@ -446,7 +448,7 @@ export type Settings = z.infer<typeof SettingsSchema>;
 
 export const ChannelSchema = z.object({
   id: z.string(),
-  kind: z.enum(["telegram", "discord", "slack", "whatsapp", "signal", "email", "sms"]),
+  kind: z.enum(["telegram", "discord"]),
   name: z.string(),
   enabled: z.boolean(),
   workspaceId: z.string(),

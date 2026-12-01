@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -7,6 +8,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons.js";
 
 export { Icon };
@@ -162,12 +164,38 @@ export function GroupedList({ children }: { children: ReactNode }) {
   return <div className="grouped-list">{children}</div>;
 }
 
-export function Group({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
+export function Group({
+  title,
+  footer,
+  children,
+  collapsible = false,
+  defaultOpen = false,
+}: {
+  title?: string;
+  footer?: string;
+  children: ReactNode;
+  /** A long settings page reads better as a list of closed sections. */
+  collapsible?: boolean;
+  /** Only meaningful with `collapsible`; closed by default. */
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(collapsible ? defaultOpen : true);
+  const shown = !collapsible || open;
+
   return (
-    <section className="group">
-      {title ? <h3 className="group-title">{title}</h3> : null}
-      <div className="group-body">{children}</div>
-      {footer ? <p className="group-footer">{footer}</p> : null}
+    <section className={`group ${collapsible ? "is-collapsible" : ""} ${shown ? "" : "is-closed"}`}>
+      {title ? (
+        collapsible ? (
+          <button type="button" className="group-head" aria-expanded={shown} onClick={() => setOpen((value) => !value)}>
+            <span className="group-title">{title}</span>
+            <Icon name="chevronDown" size={14} className="group-chevron" />
+          </button>
+        ) : (
+          <h3 className="group-title">{title}</h3>
+        )
+      ) : null}
+      {shown ? <div className="group-body">{children}</div> : null}
+      {shown && footer ? <p className="group-footer">{footer}</p> : null}
     </section>
   );
 }
@@ -309,47 +337,121 @@ export function PrismSelect<T extends string>({
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [anchor, setAnchor] = useState<{
+    left?: number;
+    right?: number;
+    top?: number;
+    bottom?: number;
+    minWidth: number;
+    maxHeight: number;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * The menu is portalled to <body>: settings sections clip their own overflow,
+   * so an in-flow menu is cut away entirely. Fixed coordinates keep it next to
+   * the trigger, and it flips above when the space below is too small.
+   */
+  const place = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const rtl = getComputedStyle(trigger).direction === "rtl";
+    const spaceBelow = window.innerHeight - rect.bottom - 10;
+    const spaceAbove = rect.top - 10;
+    const flip = spaceBelow < 240 && spaceAbove > spaceBelow;
+    setAnchor({
+      left: rtl ? undefined : Math.max(8, Math.min(rect.left, window.innerWidth - 268)),
+      right: rtl ? Math.max(8, window.innerWidth - rect.right) : undefined,
+      top: flip ? undefined : rect.bottom + 5,
+      bottom: flip ? window.innerHeight - rect.top + 5 : undefined,
+      // A full-width field should not grow a full-width menu: 260px is plenty.
+      minWidth: Math.max(160, Math.min(Math.round(rect.width), 260)),
+      maxHeight: Math.max(140, Math.floor(flip ? spaceAbove : spaceBelow)),
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open) place();
+  }, [open, place]);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (event: MouseEvent): void => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const onMove = (): void => place();
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onMove);
+    window.addEventListener("scroll", onMove, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onMove);
+      window.removeEventListener("scroll", onMove, true);
+    };
+  }, [open, place]);
 
   const current = options.find((option) => option.value === value);
 
   return (
-    <div className={`prism-select ${compact ? "is-compact" : ""}`} ref={ref}>
-      <button type="button" className="prism-select-trigger" onClick={() => setOpen((v) => !v)}>
+    <div className={`prism-select ${compact ? "is-compact" : ""}`} ref={rootRef}>
+      <button
+        type="button"
+        ref={triggerRef}
+        className="prism-select-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
         {label ? <span className="ps-label">{label}</span> : null}
         <span className="ps-value">{current?.label ?? value}</span>
         <Icon name="chevronDown" size={14} />
       </button>
-      {open ? (
-        <div className="prism-select-menu" role="listbox">
-          {options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="option"
-              aria-selected={option.value === value}
-              className={`ps-option ${option.value === value ? "is-selected" : ""}`}
-              onClick={() => {
-                onChange(option.value);
-                setOpen(false);
+      {open && anchor
+        ? createPortal(
+            <div
+              ref={menuRef}
+              className="prism-select-menu"
+              role="listbox"
+              style={{
+                left: anchor.left,
+                right: anchor.right,
+                top: anchor.top,
+                bottom: anchor.bottom,
+                minWidth: anchor.minWidth,
+                maxHeight: anchor.maxHeight,
               }}
             >
-              <span>{option.label}</span>
-              {option.hint ? <small>{option.hint}</small> : null}
-              {option.value === value ? <Icon name="check" size={14} /> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
+              {options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  className={`ps-option ${option.value === value ? "is-selected" : ""}`}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                >
+                  <span>{option.label}</span>
+                  {option.hint ? <small>{option.hint}</small> : null}
+                  {option.value === value ? <Icon name="check" size={14} /> : null}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

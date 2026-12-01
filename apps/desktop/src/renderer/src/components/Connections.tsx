@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, GlassButton, Icon, ToggleSwitch } from "@carbon/ui";
+import { KeyRows } from "./KeyRows";
 import {
   apiClient,
   type BrainProviderView,
@@ -12,6 +13,10 @@ import { useI18n } from "../i18n";
 
 const isSecret = (name: string): boolean => /key|token|secret|password/i.test(name);
 
+/** "1 keys" reads like a bug; the singular nouns are not worth a key per locale. */
+const countLabel = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
+
 /**
  * Brain panel: every LLM provider Carbon can think through, its key pool, its
  * live model catalog and a real "test" button that performs a completion.
@@ -22,7 +27,7 @@ export function BrainPanel() {
   const [providers, setProviders] = useState<BrainProviderView[]>([]);
   const [chain, setChain] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Record<string, { baseUrl?: string; models?: string; keys?: string }>>({});
+  const [draft, setDraft] = useState<Record<string, { baseUrl?: string; models?: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, { ok: boolean; text: string }>>({});
 
@@ -46,20 +51,55 @@ export function BrainPanel() {
     }
   };
 
+  /** Providers run in priority order; the arrows rewrite the whole priority list. */
+  const ordered = [...providers].sort((a, b) => a.priority - b.priority);
+  const providerIndex = (id: string): number => ordered.findIndex((provider) => provider.id === id);
+
+  const moveProvider = async (provider: BrainProviderView, direction: -1 | 1): Promise<void> => {
+    const from = providerIndex(provider.id);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= ordered.length) return;
+    const next = [...ordered];
+    const [moved] = next.splice(from, 1);
+    if (!moved) return;
+    next.splice(to, 0, moved);
+    setBusy(provider.id);
+    try {
+      const data = await apiClient.patchBrain(next.map((item, index) => ({ id: item.id, priority: (index + 1) * 10 })));
+      setProviders(data.providers);
+      setChain(data.chain);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** One key edit at a time; the array order is the priority Carbon tries. */
+  const editKeys = async (
+    provider: BrainProviderView,
+    change: { keyMove?: { from: number; to: number }; keyRemove?: number; keyAdd?: string },
+  ): Promise<void> => {
+    setBusy(provider.id);
+    try {
+      const data = await apiClient.patchBrain([{ id: provider.id, ...change }]);
+      setProviders(data.providers);
+      setChain(data.chain);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const save = async (provider: BrainProviderView): Promise<void> => {
     const entry = draft[provider.id] ?? {};
-    const patch: { id: string; baseUrl?: string; models?: string[]; keys?: string[] } = { id: provider.id };
+    const patch: { id: string; baseUrl?: string; models?: string[] } = { id: provider.id };
     if (entry.baseUrl !== undefined) patch.baseUrl = entry.baseUrl.trim();
     if (entry.models !== undefined) {
       patch.models = entry.models
         .split(/[,\n]/)
         .map((model) => model.trim())
-        .filter(Boolean);
-    }
-    if (entry.keys !== undefined && entry.keys.trim()) {
-      patch.keys = entry.keys
-        .split("\n")
-        .map((key) => key.trim())
         .filter(Boolean);
     }
     try {
@@ -158,9 +198,28 @@ export function BrainPanel() {
               {provider.ready ? t("configured") : provider.problem || t("notConfigured")}
             </Badge>
             <span className="hint">
-              {provider.keyCount} {t("providerKeys")} · {provider.models.length} {t("providerModels")}
+              {countLabel(provider.keyCount, "key", t("providerKeys"))} ·{" "}
+              {countLabel(provider.models.length, "model", t("providerModels"))}
             </span>
             <span className="spacer" />
+            <button
+              type="button"
+              className="icon-button"
+              disabled={busy !== null || providerIndex(provider.id) <= 0}
+              onClick={() => void moveProvider(provider, -1)}
+              aria-label={`${provider.label} ↑`}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              disabled={busy !== null || providerIndex(provider.id) >= providers.length - 1}
+              onClick={() => void moveProvider(provider, 1)}
+              aria-label={`${provider.label} ↓`}
+            >
+              ↓
+            </button>
             <GlassButton onClick={() => void test(provider)} disabled={busy !== null || !provider.keyCount}>
               {busy === provider.id ? "…" : t("test")}
             </GlassButton>
@@ -214,19 +273,13 @@ export function BrainPanel() {
               </div>
               <div className="field">
                 <label>{t("apiKey")}</label>
-                <textarea
-                  className="text-input"
-                  rows={3}
-                  spellCheck={false}
-                  placeholder={provider.keyCount > 0 ? `${provider.keyCount} …` : "sk-…"}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      [provider.id]: { ...current[provider.id], keys: event.target.value },
-                    }))
-                  }
+                <KeyRows
+                  items={provider.maskedKeys ?? []}
+                  onMove={(from, to) => void editKeys(provider, { keyMove: { from, to } })}
+                  onRemove={(index) => void editKeys(provider, { keyRemove: index })}
+                  onAdd={(key) => void editKeys(provider, { keyAdd: key })}
                 />
-                <span className="hint">{t("keysHint")}</span>
+                <span className="hint">{t("keysOrderHint")}</span>
               </div>
               <div className="row-inline">
                 <GlassButton variant="primary" onClick={() => void save(provider)}>

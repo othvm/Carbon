@@ -332,6 +332,7 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
           text: input.text,
           attachments: input.attachments,
           skills: input.skills,
+          voice: input.voice,
           mode,
           subMode,
           permission,
@@ -577,6 +578,10 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
             models?: string[];
             keys?: string[];
             priority?: number;
+            /** Key priority edits: one of these per request. */
+            keyMove?: { from: number; to: number };
+            keyRemove?: number;
+            keyAdd?: string;
           }>;
         };
         const brain = loadBrain();
@@ -592,6 +597,19 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
           }
           if (Array.isArray(patch.keys)) {
             target.keys = patch.keys.map((key) => String(key).trim()).filter(Boolean);
+          }
+          if (patch.keyAdd) {
+            const added = String(patch.keyAdd).trim();
+            if (added && !target.keys.includes(added)) target.keys.push(added);
+          }
+          if (patch.keyMove) {
+            const from = Math.max(0, Math.min(patch.keyMove.from, target.keys.length - 1));
+            const to = Math.max(0, Math.min(patch.keyMove.to, target.keys.length - 1));
+            const [moved] = target.keys.splice(from, 1);
+            if (moved) target.keys.splice(to, 0, moved);
+          }
+          if (typeof patch.keyRemove === "number" && patch.keyRemove >= 0) {
+            target.keys.splice(patch.keyRemove, 1);
           }
         }
         const saved = saveBrain({ providers: brain.providers });

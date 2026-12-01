@@ -9,8 +9,12 @@ import { mcpManager } from "./mcp/manager.js";
 import { RoutineScheduler } from "./routines.js";
 import { createCarbonServer } from "./server.js";
 import { TerminalManager } from "./terminal.js";
+import { ensureVoiceServer } from "./voice-server.js";
 
 const store = new Store(config.dbFile);
+// Nothing is streaming yet, so any live run in the database belongs to a dead process.
+const interrupted = store.failInterruptedRuns();
+if (interrupted > 0) console.log(`[carbon-core] closed ${interrupted} run(s) interrupted by a restart`);
 const bus = new Bus();
 const engine = new RunEngine(store, bus);
 const channels = new ChannelManager(store, engine);
@@ -36,6 +40,8 @@ server.listen(config.port, config.host, () => {
 
 routines.start();
 void channels.startAll();
+// Kokoro/Whisper: reuse the running local server or start it in the background.
+void ensureVoiceServer();
 
 // Load API tools first so a run can use them immediately, then attach MCP servers
 // in the background (spawning them must not delay the HTTP port).

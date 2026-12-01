@@ -96,11 +96,17 @@ export interface BrainProviderView {
   models: string[];
   model: string;
   keyCount: number;
+  /** Keys in priority order, masked: the real values never leave the core. */
+  maskedKeys: string[];
   enabled: boolean;
   ready: boolean;
   priority: number;
   problem: string;
 }
+
+/** `gsk_53K1…OUZ` — enough to tell two keys apart, too little to use. */
+const maskKey = (key: string): string =>
+  key.length <= 10 ? `…${key.slice(-3)}` : `${key.slice(0, 6)}…${key.slice(-4)}`;
 
 export function brainViews(brain = loadBrain()): BrainProviderView[] {
   return brain.providers.map((provider) => {
@@ -119,6 +125,7 @@ export function brainViews(brain = loadBrain()): BrainProviderView[] {
       models: provider.models,
       model: provider.models[0] ?? "",
       keyCount: provider.keys.length,
+      maskedKeys: provider.keys.map(maskKey),
       enabled: provider.enabled,
       ready: problem === "" && provider.enabled,
       priority: provider.priority,

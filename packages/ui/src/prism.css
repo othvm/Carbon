@@ -1244,13 +1244,13 @@ textarea.text-input {
   font-size: 10.5px;
 }
 .prism-select-menu {
-  position: absolute;
-  z-index: 60;
-  top: calc(100% + 5px);
-  inset-inline-start: 0;
-  min-width: 100%;
+  /* Portalled to <body>: a scrolling/clipping ancestor cannot cut it off. */
+  position: fixed;
+  z-index: 1200;
   width: max-content;
   max-width: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
@@ -1289,6 +1289,8 @@ textarea.text-input {
 }
 .ps-option span {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* empty state */
@@ -1713,46 +1715,6 @@ textarea.text-input {
   margin-top: 2px;
 }
 
-/* quick bar */
-
-body.bar-body {
-  background: transparent;
-}
-.quickbar {
-  width: 100vw;
-  height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10px;
-  -webkit-app-region: drag;
-}
-.quickbar-inner {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border-radius: 18px;
-  background: var(--surface-raised);
-  border: 1px solid var(--line-strong);
-  backdrop-filter: blur(26px);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
-}
-.quickbar input {
-  flex: 1;
-  background: none;
-  border: none;
-  outline: none;
-  font-size: 13px;
-  -webkit-app-region: no-drag;
-  user-select: text;
-}
-.quickbar .composer-icon {
-  -webkit-app-region: no-drag;
-}
-
 /* ------------------------------ chat extras ------------------------ */
 
 .search-results {
@@ -1876,9 +1838,9 @@ html[data-theme="light"] {
   --knob: #ffffff;
   --scrim: rgb(10 10 12 / 0.28);
   --crystal-bright: #0a0a0c;
-  --crystal-mid: #3c3c42;
-  --crystal-muted: #6a6a72;
-  --crystal-dim: #82828a;
+  --crystal-mid: #34343a;
+  --crystal-muted: #54545c;
+  --crystal-dim: #6a6a72;
   --bevel-top: rgb(255 255 255 / 0.9);
   --bevel-edge: rgb(10 10 12 / 0.08);
   --bevel-soft: rgb(10 10 12 / 0.04);

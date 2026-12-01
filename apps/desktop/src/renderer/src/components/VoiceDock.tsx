@@ -6,11 +6,13 @@ export function VoiceDock({
   voice,
   busy,
   label,
+  wakeRequired = true,
   onClose,
 }: {
   voice: VoiceApi;
   busy: boolean;
   label: string;
+  wakeRequired?: boolean;
   onClose?: () => void;
 }) {
   const { t } = useI18n();
@@ -69,9 +71,13 @@ export function VoiceDock({
           bars={working ? 26 : 38}
         />
       </div>
-        <span className="voice-meta">{meta || t("voiceModeHint")}</span>
-        {voice.phase === "listening" && !voice.transcript ? (
-          <span className="voice-label">{t("wakeHint")}</span>
+        <span className="voice-meta">
+          {voice.error ? "" : meta || (wakeRequired ? t("voiceModeHint") : t("liveVoiceHint"))}
+        </span>
+        {voice.error ? (
+          <span className="voice-label">{t(voice.error === "mic-denied" ? "micDenied" : "micFailed")}</span>
+        ) : voice.phase === "listening" && !voice.transcript ? (
+          <span className="voice-label">{wakeRequired ? t("wakeHint") : t("liveVoiceHint")}</span>
         ) : null}
       </div>
     </div>

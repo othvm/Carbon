@@ -90,7 +90,7 @@ interface State {
   queueSend: (text: string, attachments: Attachment[]) => void;
   flushQueued: () => Promise<void>;
   interruptAndSend: (text: string, attachments: Attachment[]) => Promise<void>;
-  send: (text: string, attachments: Attachment[]) => Promise<void>;
+  send: (text: string, attachments: Attachment[], options?: { voice?: boolean }) => Promise<void>;
   stop: () => Promise<void>;
   approve: (approvalId: string, approved: boolean) => Promise<void>;
   patchSettings: (patch: unknown) => Promise<void>;
@@ -317,7 +317,7 @@ export const useApp = create<State>((set, get) => ({
     set({ workspaces: get().workspaces.map((workspace) => (workspace.id === id ? updated : workspace)) });
   },
 
-  send: async (text, attachments) => {
+  send: async (text, attachments, options) => {
     let thread = get().thread;
     if (!thread) {
       await get().newThread("chat");
@@ -347,6 +347,7 @@ export const useApp = create<State>((set, get) => ({
         permission: thread.permission ?? get().draftPermission,
         attachments,
         skills: get().skills,
+        voice: options?.voice ?? false,
       });
       set({ activeRunId: runId });
     } catch (error) {
