@@ -54,13 +54,41 @@ export default function App() {
     return applyAppearance(settings);
   }, [settings]);
 
+  // The login item is an OS setting owned by the main process; the renderer only
+  // forwards the switch whenever it changes.
+  useEffect(() => {
+    if (!settings) return;
+    void window.carbon?.launchAtLogin(settings.runtime.launchAtLogin);
+  }, [settings?.runtime.launchAtLogin]);
+
+  // "Manual" never holds the microphone open (the waveform button does). "In
+  // Carbon" releases it when another app takes the focus, "Anywhere" keeps the
+  // wake word live in the background.
+  const [focused, setFocused] = useState(() => document.hasFocus());
+  useEffect(() => {
+    const onFocus = (): void => setFocused(true);
+    const onBlur = (): void => setFocused(false);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
   // Live conversation defaults to a British male Kokoro voice (Jarvis-like);
   // an explicitly chosen voice in Settings still wins.
   const configuredVoice = settings?.voice.kokoroVoice ?? "af_heart";
   const voiceName = voiceMode && configuredVoice === "af_heart" ? "bm_george" : configuredVoice;
 
+  const wakeScope = settings?.voice.wakeScope ?? "app";
+  const listening =
+    wakeScope === "manual"
+      ? voiceMode
+      : (settings?.voice.enabled ?? false) && (wakeScope === "system" || focused);
+
   const voice = useVoice({
-    enabled: settings?.voice.enabled ?? false,
+    enabled: listening,
     wakeWord: settings?.voice.wakeWord ?? "carbon",
     language: settings?.voice.language ?? "ar-EG",
     speakReplies: settings?.voice.speakReplies ?? false,

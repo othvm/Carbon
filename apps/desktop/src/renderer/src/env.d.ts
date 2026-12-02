@@ -4,6 +4,7 @@ interface CarbonBridgeApi {
   connection(): Promise<{ baseUrl: string; token: string }>;
   windowAction(action: "minimize" | "maximize" | "close"): Promise<void>;
   pickFolder(): Promise<{ ok: boolean; path?: string; name?: string }>;
+  launchAtLogin(enabled: boolean): Promise<void>;
 }
 
 interface Window {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { findWake } from "./wake";
 
 export type VoicePhase = "off" | "idle" | "listening" | "thinking" | "speaking" | "working";
 
@@ -264,8 +265,7 @@ export function useVoice(options: VoiceOptions): VoiceApi {
     (clean: string) => {
       if (!clean) return;
       if (speakingRef.current) cancelSpeech();
-      const wake = optionsRef.current.wakeWord.toLowerCase();
-      const lower = clean.toLowerCase();
+
       if (optionsRef.current.requireWake === false) {
         // A live conversation does not need a wake word: the user already
         // pressed the voice button.
@@ -274,9 +274,11 @@ export function useVoice(options: VoiceOptions): VoiceApi {
         return;
       }
       if (!awakeRef.current) {
-        if (wake && lower.includes(wake)) {
+        // Matched by sound, not spelling: «كربون», «كربان», «سربون» or "carbon" all wake it.
+        const hit = findWake(clean, optionsRef.current.wakeWord);
+        if (hit) {
           awakeRef.current = true;
-          const stripped = clean.slice(lower.indexOf(wake) + wake.length).replace(/^[\s,.]+/, "");
+          const stripped = clean.slice(hit.end).replace(/^[\s,.،؛:!?…]+/, "");
           setPhaseBoth("listening");
           if (stripped) {
             optionsRef.current.onCommand(stripped);

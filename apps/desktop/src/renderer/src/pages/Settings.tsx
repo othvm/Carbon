@@ -376,6 +376,23 @@ export function Settings() {
           </div>
         </Group>
 
+        <Group collapsible title={t("startupTitle")} footer={t("startupHint")}>
+          <Row label={t("launchAtLogin")}>
+            <ToggleSwitch
+              label={t("launchAtLogin")}
+              checked={settings.runtime.launchAtLogin}
+              onChange={(launchAtLogin) => void patchSettings({ runtime: { launchAtLogin } })}
+            />
+          </Row>
+          <Row label={t("startOllama")}>
+            <ToggleSwitch
+              label={t("startOllama")}
+              checked={settings.runtime.startOllama}
+              onChange={(startOllama) => void patchSettings({ runtime: { startOllama } })}
+            />
+          </Row>
+        </Group>
+
         <Group collapsible title={t("engine")}>
           <Row label={t("engineMode")} detail={engineStatus ? engineStatus.active.model : undefined}>
             <SegmentedControl<"auto" | "local" | "cloud" | "echo">
@@ -552,11 +569,27 @@ export function Settings() {
         </Group>
 
         <Group collapsible title={t("voiceTitle")}>
-          <Row label={t("navVoice")}>
-            <ToggleSwitch
-              label={t("navVoice")}
-              checked={settings.voice.enabled}
-              onChange={(enabled) => void patchSettings({ voice: { enabled } })}
+          {/* With "Button only" the waveform button is the switch, so a separate
+              Voice toggle would show a state that changes nothing. */}
+          {settings.voice.wakeScope === "manual" ? null : (
+            <Row label={t("navVoice")}>
+              <ToggleSwitch
+                label={t("navVoice")}
+                checked={settings.voice.enabled}
+                onChange={(enabled) => void patchSettings({ voice: { enabled } })}
+              />
+            </Row>
+          )}
+          <Row label={t("wakeScope")}>
+            <PrismSelect<"manual" | "app" | "system">
+              value={settings.voice.wakeScope}
+              onChange={(wakeScope) => void patchSettings({ voice: { wakeScope } })}
+              options={[
+                { value: "manual", label: t("wakeManual") },
+                { value: "app", label: t("wakeApp") },
+                { value: "system", label: t("wakeSystem") },
+              ]}
+              compact
             />
           </Row>
           <div className="field">

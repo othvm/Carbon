@@ -6,6 +6,7 @@ import { config, runtimeFile, writeRuntime } from "./config.js";
 import { Store } from "./db.js";
 import { RunEngine } from "./run-engine.js";
 import { mcpManager } from "./mcp/manager.js";
+import { ensureOllama } from "./ollama-runtime.js";
 import { RoutineScheduler } from "./routines.js";
 import { createCarbonServer } from "./server.js";
 import { TerminalManager } from "./terminal.js";
@@ -42,6 +43,9 @@ routines.start();
 void channels.startAll();
 // Kokoro/Whisper: reuse the running local server or start it in the background.
 void ensureVoiceServer();
+// Ollama only when the user asked for it, and never over a server already running.
+const settings = store.getSettings();
+if (settings.runtime.startOllama) void ensureOllama(settings.engine.local.url);
 
 // Load API tools first so a run can use them immediately, then attach MCP servers
 // in the background (spawning them must not delay the HTTP port).

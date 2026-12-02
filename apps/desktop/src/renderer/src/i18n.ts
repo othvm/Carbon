@@ -2,6 +2,14 @@ import { LOCALES, type Locale } from "@carbon/protocol";
 import { useApp } from "./store";
 
 const en = {
+  startupTitle: "Startup",
+  launchAtLogin: "Open Carbon at login",
+  startOllama: "Start Ollama with Carbon",
+  startupHint: "Applied the next time Carbon opens.",
+  wakeScope: "Voice trigger",
+  wakeManual: "Button only",
+  wakeApp: "In Carbon",
+  wakeSystem: "Anywhere",
   tagline: "agentic workspace",
   navHome: "Home",
   navProjects: "Projects",
@@ -315,6 +323,14 @@ export type MessageKey = keyof typeof en;
 type Dict = Partial<Record<MessageKey, string>>;
 
 const ar: Dict = {
+  startupTitle: "التشغيل عند الإقلاع",
+  launchAtLogin: "فتح كربون عند تسجيل الدخول",
+  startOllama: "تشغيل Ollama مع كربون",
+  startupHint: "يُطبَّق في المرة القادمة التي يُفتح فيها كربون.",
+  wakeScope: "طريقة تشغيل الصوت",
+  wakeManual: "الزر فقط",
+  wakeApp: "داخل كربون",
+  wakeSystem: "من أي مكان",
   tagline: "مساحة عمل وكيلية",
   navHome: "الرئيسية", navProjects: "المشاريع", navLibrary: "المكتبة", navRoutines: "المهام",
   navTracking: "التتبع", navSkills: "المهارات", navSettings: "الإعدادات", navVoice: "الصوت", liveVoice: "المحادثة الصوتية", liveVoiceHint: "تكلّم فقط، وسأجيبك بالإنجليزية.", micDenied: "الميكروفون محجوب. اسمح به لهذا التطبيق ثم حاول مجددًا.", micFailed: "لا يوجد ميكروفون متاح.",
@@ -467,6 +483,14 @@ const ar: Dict = {
   skillsSelected: "لن تتاح في هذه المحادثة إلا المهارات المحددة.",
 };
 const de: Dict = {
+  startupTitle: "Start",
+  launchAtLogin: "Carbon bei der Anmeldung öffnen",
+  startOllama: "Ollama mit Carbon starten",
+  startupHint: "Gilt beim nächsten Start von Carbon.",
+  wakeScope: "Sprachauslöser",
+  wakeManual: "Nur per Taste",
+  wakeApp: "In Carbon",
+  wakeSystem: "Überall",
   ollamaOffline: "Ollama ist nicht erreichbar. Starte es und erkenne die Modelle erneut.",
   tagline: "agentischer Arbeitsbereich", navHome: "Start", navProjects: "Projekte", navLibrary: "Bibliothek",
   navRoutines: "Routinen", navTracking: "Verfolgung", navSkills: "Fähigkeiten", navSettings: "Einstellungen",
@@ -543,6 +567,14 @@ const de: Dict = {
 };
 
 const fr: Dict = {
+  startupTitle: "Démarrage",
+  launchAtLogin: "Ouvrir Carbon à la connexion",
+  startOllama: "Lancer Ollama avec Carbon",
+  startupHint: "Appliqué au prochain démarrage de Carbon.",
+  wakeScope: "Déclencheur vocal",
+  wakeManual: "Bouton seul",
+  wakeApp: "Dans Carbon",
+  wakeSystem: "Partout",
   ollamaOffline: "Ollama est injoignable. Démarrez-le puis détectez les modèles.",
   tagline: "espace de travail agentique", navHome: "Accueil", navProjects: "Projets", navLibrary: "Bibliothèque",
   navRoutines: "Routines", navTracking: "Suivi", navSkills: "Compétences", navSettings: "Réglages", navVoice: "Voix", newChat: "Nouveau chat", searchPlaceholder: "Rechercher dans tous les messages…",
@@ -618,6 +650,14 @@ const fr: Dict = {
 };
 
 const it: Dict = {
+  startupTitle: "Avvio",
+  launchAtLogin: "Apri Carbon all'accesso",
+  startOllama: "Avvia Ollama con Carbon",
+  startupHint: "Applicato al prossimo avvio di Carbon.",
+  wakeScope: "Attivazione vocale",
+  wakeManual: "Solo pulsante",
+  wakeApp: "In Carbon",
+  wakeSystem: "Ovunque",
   ollamaOffline: "Ollama non è raggiungibile. Avvialo e rileva di nuovo i modelli.",
   tagline: "spazio di lavoro agentico", navHome: "Home", navProjects: "Progetti", navLibrary: "Libreria",
   navRoutines: "Routine", navTracking: "Monitoraggio", navSkills: "Abilità", navSettings: "Impostazioni", navVoice: "Voce", newChat: "Nuova chat", searchPlaceholder: "Cerca in tutti i messaggi…", add: "Aggiungi",
@@ -693,6 +733,14 @@ const it: Dict = {
 };
 
 const pt: Dict = {
+  startupTitle: "Inicialização",
+  launchAtLogin: "Abrir o Carbon ao entrar",
+  startOllama: "Iniciar o Ollama com o Carbon",
+  startupHint: "Aplicado na próxima vez que o Carbon abrir.",
+  wakeScope: "Ativação por voz",
+  wakeManual: "Somente botão",
+  wakeApp: "No Carbon",
+  wakeSystem: "Em qualquer lugar",
   ollamaOffline: "Ollama está inacessível. Inicie-o e detecte os modelos novamente.",
   tagline: "espaço de trabalho agêntico", navHome: "Início", navProjects: "Projetos", navLibrary: "Biblioteca",
   navRoutines: "Rotinas", navTracking: "Rastreamento", navSkills: "Habilidades", navSettings: "Ajustes", navVoice: "Voz", newChat: "Nova conversa", searchPlaceholder: "Pesquisar em todas as mensagens…",
@@ -768,6 +816,14 @@ const pt: Dict = {
 };
 
 const zh: Dict = {
+  startupTitle: "启动",
+  launchAtLogin: "登录时打开 Carbon",
+  startOllama: "随 Carbon 启动 Ollama",
+  startupHint: "在下次打开 Carbon 时生效。",
+  wakeScope: "语音触发方式",
+  wakeManual: "仅按钮",
+  wakeApp: "仅 Carbon 内",
+  wakeSystem: "任意位置",
   ollamaOffline: "无法连接 Ollama。请先启动，再重新检测模型。",
   tagline: "智能体工作区", navHome: "主页", navProjects: "项目", navLibrary: "资料库", navRoutines: "例程",
   navTracking: "追踪", navSkills: "技能", navSettings: "设置", navVoice: "语音",
@@ -842,6 +898,14 @@ const zh: Dict = {
 };
 
 const ja: Dict = {
+  startupTitle: "起動",
+  launchAtLogin: "ログイン時に Carbon を開く",
+  startOllama: "Carbon と一緒に Ollama を起動",
+  startupHint: "次回 Carbon を開いたときに適用されます。",
+  wakeScope: "音声の起動方法",
+  wakeManual: "ボタンのみ",
+  wakeApp: "Carbon 内のみ",
+  wakeSystem: "どこでも",
   ollamaOffline: "Ollama に接続できません。起動してからモデルを再検出してください。",
   tagline: "エージェント・ワークスペース", navHome: "ホーム", navProjects: "プロジェクト", navLibrary: "ライブラリ",
   navRoutines: "ルーティン", navTracking: "トラッキング", navSkills: "スキル", navSettings: "設定", navVoice: "音声", newChat: "新しいチャット", searchPlaceholder: "すべてのメッセージを検索…",
@@ -917,6 +981,14 @@ const ja: Dict = {
 };
 
 const tr: Dict = {
+  startupTitle: "Başlangıç",
+  launchAtLogin: "Oturum açınca Carbon’ı aç",
+  startOllama: "Carbon ile Ollama’yı başlat",
+  startupHint: "Carbon bir sonraki açılışında uygulanır.",
+  wakeScope: "Sesle tetikleme",
+  wakeManual: "Yalnızca düğme",
+  wakeApp: "Carbon içinde",
+  wakeSystem: "Her yerde",
   ollamaOffline: "Ollama'ya ulaşılamıyor. Başlatıp modelleri yeniden algıla.",
   tagline: "ajansal çalışma alanı", navHome: "Ana sayfa", navProjects: "Projeler", navLibrary: "Kitaplık",
   navRoutines: "Rutinler", navTracking: "İzleme", navSkills: "Beceriler", navSettings: "Ayarlar", navVoice: "Ses", newChat: "Yeni sohbet", searchPlaceholder: "Tüm mesajlarda ara…", add: "Ekle",

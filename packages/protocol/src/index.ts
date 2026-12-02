@@ -372,9 +372,14 @@ const engineDefaults = {
 
 const permissionDefaults = { defaultMode: "ask" as const };
 
+const runtimeDefaults = { launchAtLogin: false, startOllama: false };
+
 const voiceDefaults = {
   enabled: false,
   wakeWord: "carbon",
+  // manual = the microphone opens only from the waveform button, app = while
+  // Carbon has the focus, system = keeps hearing the wake word from other apps.
+  wakeScope: "app" as const,
   language: "en-US",
   speakReplies: false,
   tts: "system" as const,
@@ -417,6 +422,14 @@ export const SettingsSchema = z.object({
         .default(engineDefaults.cloud),
     })
     .default(engineDefaults),
+  runtime: z
+    .object({
+      // Both take effect when Carbon opens: the window at login, and `ollama serve`
+      // only when nothing already answers on the local URL.
+      launchAtLogin: z.boolean().default(false),
+      startOllama: z.boolean().default(false),
+    })
+    .default(runtimeDefaults),
   permissions: z
     .object({
       defaultMode: PermissionModeSchema.default("ask"),
@@ -426,6 +439,7 @@ export const SettingsSchema = z.object({
     .object({
       enabled: z.boolean().default(false),
       wakeWord: z.string().default("carbon"),
+      wakeScope: z.enum(["manual", "app", "system"]).default("app"),
       language: z.string().default("en-US"),
       speakReplies: z.boolean().default(false),
       // Kokoro runs locally over an OpenAI-compatible speech endpoint. The system

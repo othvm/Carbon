@@ -88,6 +88,8 @@ function createMainWindow(): void {
       nodeIntegration: false,
       sandbox: false,
       spellcheck: true,
+      // The wake word must keep listening while another app has the focus.
+      backgroundThrottling: false,
     },
   });
 
@@ -157,6 +159,11 @@ app.whenReady().then(async () => {
     const picked = result.filePaths[0];
     if (result.canceled || !picked) return { ok: false as const };
     return { ok: true as const, path: picked, name: path.basename(picked) };
+  });
+
+  // The login item belongs to the OS, so the renderer's switch is written here.
+  ipcMain.handle("carbon:launch-at-login", (_event, enabled: boolean) => {
+    app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
   });
 
   createMainWindow();
