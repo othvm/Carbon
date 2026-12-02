@@ -204,6 +204,7 @@ export class RunEngine {
           permission: ctx.permission,
           workspaceName: ctx.workspaceName,
           voice: ctx.voice,
+          voiceLanguage: settings.voice.replyLanguage,
           instructions: ctx.instructions,
           commands: ctx.commands,
           memory,

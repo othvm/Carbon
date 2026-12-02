@@ -87,6 +87,8 @@ export class OllamaProvider implements Provider {
   constructor(
     private readonly baseUrl: string,
     readonly model: string,
+    /** Where the model's layers may live; 0 pins it to system RAM. */
+    private readonly gpu: "auto" | "cpu" | "gpu" = "auto",
   ) {}
 
   async *stream(request: ProviderRequest): AsyncGenerator<ProviderChunk> {
@@ -94,7 +96,10 @@ export class OllamaProvider implements Provider {
       model: this.model,
       messages: request.messages,
       stream: true,
-      options: { temperature: request.temperature },
+      options: {
+        temperature: request.temperature,
+        ...(this.gpu === "auto" ? {} : { num_gpu: this.gpu === "cpu" ? 0 : 999 }),
+      },
     };
     if (request.tools.length > 0) body.tools = request.tools;
 

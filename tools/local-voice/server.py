@@ -30,6 +30,7 @@ import socket
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -67,6 +68,7 @@ STATE = {
     "whisper_compute": "",
     "edge": False,
     "arabic_voice": os.environ.get("CARBON_ARABIC_VOICE", "ar-EG-SalmaNeural"),
+    "tts_device": "cpu",
     "tts_port": 0,
     "stt_port": 0,
     "started": time.time(),
@@ -98,17 +100,84 @@ def wav_bytes(samples, sample_rate: int) -> bytes:
     return buffer.getvalue()
 
 
-def edge_speech(text: str, voice: str) -> bytes:
+def edge_speech(text: str, voice: str, rate: str = "+0%") -> bytes:
     import edge_tts
 
-    async def run() -> bytes:
+    async def once() -> bytes:
         audio = bytearray()
-        async for chunk in edge_tts.Communicate(text, voice).stream():
+        async for chunk in edge_tts.Communicate(text, voice, rate=rate).stream():
             if chunk["type"] == "audio":
                 audio.extend(chunk["data"])
         return bytes(audio)
 
+    async def run() -> bytes:
+        try:
+            return await once()
+        except Exception:  # noqa: BLE001 - "NoAudioReceived" on a cold connection
+            # One retry keeps the persona instead of failing the whole reply.
+            return await once()
+
     return asyncio.run(run())
+
+
+# Offline last resort: the voice the operating system already ships. Windows uses
+# SAPI through PowerShell, macOS `say`, Linux espeak-ng; the sample rate is fixed
+# so the browser can play the WAV without a header fix-up.
+SAPI_SCRIPT = """param(
+  [string]$TextFile,
+  [string]$OutFile,
+  [string]$Lang,
+  [int]$Rate
+)
+Add-Type -AssemblyName System.Speech
+$text = Get-Content -Raw -Encoding UTF8 $TextFile
+$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$voice = $synth.GetInstalledVoices() | Where-Object {
+  $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $Lang
+} | Select-Object -First 1
+if (-not $voice) { throw "no $Lang voice installed" }
+$synth.SelectVoice($voice.VoiceInfo.Name)
+$synth.Rate = $Rate
+$synth.SetOutputToWaveFile($OutFile)
+$synth.Speak($text)
+$synth.Dispose()
+"""
+
+
+def system_speech(text: str, lang: str, speed: float) -> bytes | None:
+    """Speak with the OS voice; None when the platform has no matching voice."""
+    rate = max(-10, min(10, round((speed - 1) * 10)))
+    try:
+        with tempfile.TemporaryDirectory(prefix="carbon-voice-") as folder:
+            out = os.path.join(folder, "speech.wav")
+            if os.name == "nt":
+                script = os.path.join(folder, "speak.ps1")
+                text_file = os.path.join(folder, "text.txt")
+                with open(script, "w", encoding="utf-8") as handle:
+                    handle.write(SAPI_SCRIPT)
+                with open(text_file, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+                process = subprocess.run(
+                    ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script,
+                     "-TextFile", text_file, "-OutFile", out, "-Lang", lang, "-Rate", str(rate)],
+                    capture_output=True, timeout=90, check=False)
+            elif sys.platform == "darwin":
+                process = subprocess.run(
+                    ["say", "--file-format=WAVE", "--data-format=LEI16@22050", "-o", out, text],
+                    capture_output=True, timeout=90, check=False)
+            else:
+                process = subprocess.run(
+                    ["espeak-ng", "-v", lang, "-s", str(int(175 * speed)), "-w", out, text],
+                    capture_output=True, timeout=90, check=False)
+            if process.returncode != 0:
+                detail = process.stderr.decode("utf-8", "replace")[:160]
+                log(f"system voice failed for '{lang}': {detail}")
+                return None
+            with open(out, "rb") as handle:
+                return handle.read() or None
+    except (OSError, subprocess.SubprocessError) as error:
+        log(f"system voice unavailable: {type(error).__name__}: {error}")
+        return None
 
 
 def cache_get(key):
@@ -133,8 +202,8 @@ def cache_put(key, value):
             cache_bytes -= len(removed[0])
 
 
-def synthesize(text: str, voice: str, speed: float) -> tuple[bytes, str, str]:
-    """Return (audio, content_type, engine)."""
+def synthesize(text: str, voice: str, speed: float, arabic_voice: str = "") -> tuple[bytes, str, str, str]:
+    """Return (audio, content_type, engine, voice actually used)."""
     cleaned = " ".join(text.split()).strip()
     if not cleaned:
         raise ValueError("input is empty")
@@ -142,19 +211,35 @@ def synthesize(text: str, voice: str, speed: float) -> tuple[bytes, str, str]:
     arabic = bool(ARABIC_RE.search(cleaned))
     explicit_edge = bool(EDGE_VOICE_RE.match(voice or ""))
     if arabic or explicit_edge:
-        if not STATE["edge"]:
-            raise RuntimeError("Arabic speech needs edge-tts: pip install edge-tts")
-        target = voice if explicit_edge else STATE["arabic_voice"]
-        return edge_speech(cleaned, target), "audio/mpeg", "edge"
+        # The caller's pick wins, so one persona keeps its voice across scripts.
+        target = voice if explicit_edge else (arabic_voice or STATE["arabic_voice"])
+        if STATE["edge"]:
+            # Edge takes a percentage where Kokoro takes a multiplier.
+            rate = f"{(speed - 1) * 100:+.0f}%"
+            try:
+                return edge_speech(cleaned, target, rate), "audio/mpeg", "edge", target
+            except Exception as error:  # noqa: BLE001 - offline is a normal state
+                log(f"edge voice unavailable ({type(error).__name__}); using the system voice")
+        # Offline, or edge-tts is not installed: an installed OS voice still speaks.
+        fallback = system_speech(cleaned, "ar" if arabic else "en", speed)
+        if fallback:
+            return fallback, "audio/wav", "system", target
+        raise RuntimeError(
+            "Arabic speech needs edge-tts online, or an installed Arabic system voice "
+            "(Windows: Settings › Time & language › Language › add Arabic speech)"
+        )
 
     kokoro = STATE["kokoro"]
     if kokoro is None:
+        fallback = system_speech(cleaned, "en", speed)
+        if fallback:
+            return fallback, "audio/wav", "system", "en"
         raise RuntimeError("Kokoro model is not loaded")
     if voice not in STATE["kokoro_voices"]:
         voice = "af_heart"
     with STATE["kokoro_lock"]:
         samples, sample_rate = kokoro.create(cleaned, voice=voice, speed=speed, lang=kokoro_lang(voice))
-    return wav_bytes(samples, sample_rate), "audio/wav", "kokoro"
+    return wav_bytes(samples, sample_rate), "audio/wav", "kokoro", voice
 
 
 def decode_audio(raw: bytes) -> np.ndarray:
@@ -250,6 +335,7 @@ class VoiceHandler(BaseHTTPRequestHandler):
                 "tts": "kokoro" if STATE["kokoro"] else None,
                 "arabic_tts": "edge" if STATE["edge"] else None,
                 "arabic_voice": STATE["arabic_voice"],
+                "tts_device": STATE["tts_device"],
                 "kokoro_voices": len(STATE["kokoro_voices"]),
                 "stt": STATE["whisper_model"] or None,
                 "device": STATE["whisper_device"],
@@ -290,25 +376,30 @@ class VoiceHandler(BaseHTTPRequestHandler):
         payload = json.loads(self.rfile.read(length) or b"{}")
         text = str(payload.get("input") or "")
         voice = str(payload.get("voice") or "af_heart")
+        arabic_voice = str(payload.get("arabic_voice") or "")
+        if not EDGE_VOICE_RE.match(arabic_voice):
+            arabic_voice = ""
         try:
             speed = float(payload.get("speed") or 1.0)
         except (TypeError, ValueError):
             speed = 1.0
         speed = max(0.5, min(2.0, speed))
-        key = (voice, " ".join(text.split()).strip(), speed, service_label())
+        key = (voice, arabic_voice, " ".join(text.split()).strip(), speed, service_label())
         cached = cache_get(key)
         if cached is not None:
             audio, content_type = cached
             self._send(200, audio, content_type, {"X-Carbon-Voice": "cache",
                                                   "X-Carbon-Latency": f"{time.perf_counter() - started:.3f}"})
             return
-        audio, content_type, engine = synthesize(text, voice, speed)
+        audio, content_type, engine, spoken = synthesize(text, voice, speed, arabic_voice)
         cache_put(key, (audio, content_type))
+        # The header and the log name the exact voice: "a different voice" is
+        # always traceable to the request that asked for it.
         self._send(200, audio, content_type, {
-            "X-Carbon-Voice": engine,
+            "X-Carbon-Voice": f"{engine}:{spoken}",
             "X-Carbon-Latency": f"{time.perf_counter() - started:.3f}",
         })
-        log(f"speech {len(text)} chars -> {engine} {len(audio) // 1024}KB in {time.perf_counter() - started:.2f}s")
+        log(f"speech {len(text)} chars -> {engine}:{spoken} {len(audio) // 1024}KB in {time.perf_counter() - started:.2f}s")
 
     def handle_transcription(self, started: float) -> None:
         length = int(self.headers.get("Content-Length") or 0)
@@ -334,7 +425,23 @@ def service_label() -> str:
     return "edge" if STATE["edge"] else "local"
 
 
+def kokoro_providers(device: str) -> list[str]:
+    """Kokoro is faster on the CPU; CUDA only when the user asked and it exists."""
+    if device == "cuda":
+        try:
+            import onnxruntime as ort
+
+            if "CUDAExecutionProvider" in ort.get_available_providers():
+                return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        except Exception:  # noqa: BLE001 - a missing provider is not an error
+            pass
+        log("CUDA is not available for Kokoro; staying on the CPU")
+    return ["CPUExecutionProvider"]
+
+
 def load_models(args) -> None:
+    chosen = (args.tts_device or os.environ.get("CARBON_TTS_DEVICE", "cpu")).lower()
+    STATE["tts_device"] = "cuda" if chosen == "cuda" else "cpu"
     model_dir = args.kokoro_dir or os.path.join(os.path.expanduser("~"), ".kokoro")
     model_path = os.path.join(model_dir, "kokoro-v1.0.onnx")
     voices_path = os.path.join(model_dir, "voices-v1.0.bin")
@@ -349,7 +456,7 @@ def load_models(args) -> None:
         options = ort.SessionOptions()
         options.intra_op_num_threads = args.tts_threads
         options.inter_op_num_threads = 2
-        kokoro.sess = ort.InferenceSession(model_path, options, providers=["CPUExecutionProvider"])
+        kokoro.sess = ort.InferenceSession(model_path, options, providers=kokoro_providers(STATE["tts_device"]))
         STATE["kokoro"] = kokoro
         STATE["kokoro_voices"] = set(kokoro.get_voices())
         log(f"kokoro loaded in {time.perf_counter() - started:.2f}s ({len(STATE['kokoro_voices'])} voices, {args.tts_threads} threads)")
@@ -445,6 +552,7 @@ def main() -> int:
     parser.add_argument("--stt-port", type=int, default=8000)
     parser.add_argument("--model", default="")
     parser.add_argument("--device", default="")
+    parser.add_argument("--tts-device", default="", choices=["", "cpu", "cuda"])
     parser.add_argument("--compute-type", default="")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--tts-threads", type=int, default=4)

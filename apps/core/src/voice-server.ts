@@ -31,7 +31,10 @@ async function healthy(): Promise<boolean> {
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-export async function ensureVoiceServer(): Promise<void> {
+export async function ensureVoiceServer(voice?: {
+  sttDevice?: string;
+  ttsDevice?: string;
+}): Promise<void> {
   if (process.env.CARBON_VOICE_AUTOSTART === "0" || starting || child) return;
   if (await healthy()) {
     console.log("[carbon-core] voice server already running");
@@ -49,7 +52,12 @@ export async function ensureVoiceServer(): Promise<void> {
   starting = true;
   try {
     const output = openSync(logPath, "a");
-    const proc = spawn(python, [script], {
+    // Device choice travels with the process: the card stays free unless the
+    // user asked for it in Settings.
+    const args = [script];
+    if (voice?.sttDevice) args.push("--device", voice.sttDevice);
+    if (voice?.ttsDevice) args.push("--tts-device", voice.ttsDevice);
+    const proc = spawn(python, args, {
       cwd: repoRoot,
       detached: true,
       windowsHide: true,

@@ -92,7 +92,7 @@ export async function resolveProvider(
       const models = await listLocalModels(engine.local.url, 1500);
       const choice = localModelChoice(models, engine.local.model, totalmem());
       return {
-        provider: new OllamaProvider(engine.local.url, choice.model),
+        provider: new OllamaProvider(engine.local.url, choice.model, engine.local.gpu),
         model: choice.model,
         reason: choice.reason,
       };

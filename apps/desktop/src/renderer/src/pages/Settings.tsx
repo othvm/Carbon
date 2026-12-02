@@ -16,6 +16,7 @@ import { BrainPanel, McpPanel, ServicesPanel } from "../components/Connections";
 import { KeyRows } from "../components/KeyRows";
 import { useApp } from "../store";
 import { useI18n } from "../i18n";
+import { speechVoice, type ReplyLanguage, type VoicePreset } from "../voices";
 
 /** `gsk_53K1…OUZ` — keys stay readable enough to tell apart, never whole. */
 const maskKey = (key: string): string =>
@@ -176,6 +177,7 @@ export function Settings() {
   const [mode, setMode] = useState(settings?.engine.mode ?? "auto");
   const [localUrl, setLocalUrl] = useState(settings?.engine.local.url ?? "http://127.0.0.1:11434");
   const [localModel, setLocalModel] = useState(settings?.engine.local.model ?? "");
+  const [localGpu, setLocalGpu] = useState<"auto" | "cpu" | "gpu">(settings?.engine.local.gpu ?? "auto");
   const [preset, setPreset] = useState(settings?.engine.cloud.preset ?? "openai");
   const [baseUrl, setBaseUrl] = useState(settings?.engine.cloud.baseUrl ?? "");
   const [cloudModel, setCloudModel] = useState(settings?.engine.cloud.model ?? "");
@@ -197,12 +199,48 @@ export function Settings() {
   const [discordPermission, setDiscordPermission] = useState<PermissionMode>("read-only");
   const [discordWorkspace, setDiscordWorkspace] = useState("");
   const [busy, setBusy] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+
+  /** One sample line, so the two personas can be compared before choosing. */
+  const playVoice = async (persona: VoicePreset): Promise<void> => {
+    if (!settings) return;
+    const arabic = settings.voice.replyLanguage === "ar";
+    const voice = speechVoice(persona, settings.voice.replyLanguage);
+    setPreviewing(true);
+    try {
+      const response = await fetch(`${settings.voice.kokoroUrl.replace(/\/+$/, "")}/v1/audio/speech`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "kokoro",
+          input: arabic
+            ? "مساء الخير. أنا كربون، تحت أمرك."
+            : "Good evening. I am Carbon, at your service.",
+          voice: voice.voice,
+          arabic_voice: voice.arabicVoice,
+          speed: voice.speed,
+          response_format: "mp3",
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) throw new Error(`speech ${response.status}`);
+      const url = URL.createObjectURL(await response.blob());
+      const player = new Audio(url);
+      player.onended = () => URL.revokeObjectURL(url);
+      await player.play();
+    } catch {
+      setToast(t("voicePreviewFailed"));
+    } finally {
+      setPreviewing(false);
+    }
+  };
 
   useEffect(() => {
     if (!settings) return;
     setMode(settings.engine.mode);
     setLocalUrl(settings.engine.local.url);
     setLocalModel(settings.engine.local.model);
+    setLocalGpu(settings.engine.local.gpu);
     setPreset(settings.engine.cloud.preset);
     setBaseUrl(settings.engine.cloud.baseUrl);
     setCloudModel(settings.engine.cloud.model);
@@ -241,7 +279,7 @@ export function Settings() {
       engine: {
         mode,
         temperature,
-        local: { url: localUrl.trim(), model: localModel },
+        local: { url: localUrl.trim(), model: localModel, gpu: localGpu },
         cloud: { preset, baseUrl: baseUrl.trim(), model: cloudModel.trim(), keys },
       },
     });
@@ -451,6 +489,18 @@ export function Settings() {
                   <span className="hint">{t("noModels")}</span>
                 ) : null}
               </div>
+              <Row label={t("localGpu")} detail={t("gpuHint")}>
+                <SegmentedControl<"auto" | "cpu" | "gpu">
+                  size="sm"
+                  value={localGpu}
+                  onChange={setLocalGpu}
+                  options={[
+                    { value: "auto", label: t("gpuAuto") },
+                    { value: "gpu", label: t("gpuGpu") },
+                    { value: "cpu", label: t("gpuCpu") },
+                  ]}
+                />
+              </Row>
             </>
           ) : null}
 
@@ -615,39 +665,69 @@ export function Settings() {
               onChange={(speakReplies) => void patchSettings({ voice: { speakReplies } })}
             />
           </Row>
-          <div className="field">
-            <label>{t("ttsEngine")}</label>
-            <select
-              className="text-input"
-              value={settings.voice.tts}
-              onChange={(event) =>
-                void patchSettings({ voice: { tts: event.target.value as "system" | "kokoro" } })
-              }
+          <Row
+            label={t("voicePersona")}
+            detail={settings.voice.preset === "maryam" ? t("voiceMaryamHint") : t("voiceJarvisHint")}
+          >
+            <SegmentedControl<VoicePreset>
+              size="sm"
+              value={settings.voice.preset}
+              onChange={(next) => void patchSettings({ voice: { preset: next } })}
+              options={[
+                { value: "jarvis", label: t("voiceJarvis") },
+                { value: "maryam", label: t("voiceMaryam") },
+              ]}
+            />
+            <GlassButton
+              variant="ghost"
+              disabled={previewing}
+              onClick={() => void playVoice(settings.voice.preset)}
             >
-              <option value="system">{t("ttsSystem")}</option>
-              <option value="kokoro">Kokoro</option>
-            </select>
+              {previewing ? t("voicePreviewing") : t("voicePlay")}
+            </GlassButton>
+          </Row>
+          <Row label={t("voiceReplyLanguage")} detail={t("voiceReplyHint")}>
+            <SegmentedControl<ReplyLanguage>
+              size="sm"
+              value={settings.voice.replyLanguage}
+              onChange={(replyLanguage) => void patchSettings({ voice: { replyLanguage } })}
+              options={[
+                { value: "en", label: t("voiceReplyEnglish") },
+                { value: "ar", label: t("voiceReplyArabic") },
+              ]}
+            />
+          </Row>
+          <Row label={t("ttsDevice")} detail={t("deviceHint")}>
+            <PrismSelect<"cpu" | "cuda">
+              value={settings.voice.ttsDevice}
+              onChange={(ttsDevice) => void patchSettings({ voice: { ttsDevice } })}
+              options={[
+                { value: "cpu", label: t("deviceCpu") },
+                { value: "cuda", label: t("deviceGpu") },
+              ]}
+              compact
+            />
+          </Row>
+          <Row label={t("sttDevice")}>
+            <PrismSelect<"cpu" | "cuda" | "auto">
+              value={settings.voice.sttDevice}
+              onChange={(sttDevice) => void patchSettings({ voice: { sttDevice } })}
+              options={[
+                { value: "cpu", label: t("deviceCpu") },
+                { value: "cuda", label: t("deviceGpu") },
+                { value: "auto", label: t("deviceAuto") },
+              ]}
+              compact
+            />
+          </Row>
+          <div className="field">
+            <label>{t("kokoroUrl")}</label>
+            <input
+              className="text-input"
+              value={settings.voice.kokoroUrl}
+              onChange={(event) => void patchSettings({ voice: { kokoroUrl: event.target.value } })}
+            />
           </div>
-          {settings.voice.tts === "kokoro" ? (
-            <>
-              <div className="field">
-                <label>{t("kokoroUrl")}</label>
-                <input
-                  className="text-input"
-                  value={settings.voice.kokoroUrl}
-                  onChange={(event) => void patchSettings({ voice: { kokoroUrl: event.target.value } })}
-                />
-              </div>
-              <div className="field">
-                <label>{t("kokoroVoice")}</label>
-                <input
-                  className="text-input"
-                  value={settings.voice.kokoroVoice}
-                  onChange={(event) => void patchSettings({ voice: { kokoroVoice: event.target.value } })}
-                />
-              </div>
-            </>
-          ) : null}
           <div className="field">
             <label>{t("sttUrl")}</label>
             <input

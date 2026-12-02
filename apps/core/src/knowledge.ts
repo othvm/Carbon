@@ -4,28 +4,17 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Attachment } from "@carbon/protocol";
 import type { KnowledgeHit, Store } from "./db.js";
-import { pdfText } from "./pdf.js";
+import { extractText, htmlToText, isIndexable } from "./extract.js";
 
-const DOCUMENT_EXTENSIONS = new Set([".pdf"]);
+export { htmlToText };
 
-const TEXT_EXTENSIONS = new Set([
-  ".md", ".txt", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".csv", ".tsv",
-  ".yml", ".yaml", ".html", ".htm", ".css", ".scss", ".py", ".rs", ".go", ".java", ".kt",
-  ".sql", ".sh", ".ps1", ".toml", ".ini", ".cfg", ".log", ".xml", ".svg", ".env.example",
-]);
-
+const MAX_EXTRACT_BYTES = 12 * 1024 * 1024;
 const MAX_FILE_BYTES = 128 * 1024;
 const MAX_TOTAL_BYTES = 512 * 1024;
 const MAX_FILES_PER_ATTACHMENT = 60;
 const CHUNK_CHARS = 1200;
 const CHUNK_OVERLAP = 150;
 const MAX_CHUNKS_PER_FILE = 120;
-
-const isTextFile = (file: string): boolean => {
-  const ext = path.extname(file).toLowerCase();
-  if (TEXT_EXTENSIONS.has(ext)) return true;
-  return path.basename(file).startsWith(".env");
-};
 
 /** Break a document into overlapping chunks that stay close to paragraph boundaries. */
 export function chunkText(text: string): string[] {
@@ -50,7 +39,7 @@ export function chunkText(text: string): string[] {
 async function collectFiles(target: string): Promise<string[]> {
   const info = await stat(target).catch(() => undefined);
   if (!info) return [];
-  if (info.isFile()) return isTextFile(target) || DOCUMENT_EXTENSIONS.has(path.extname(target).toLowerCase()) ? [target] : [];
+  if (info.isFile()) return isIndexable(target) ? [target] : [];
   if (!info.isDirectory()) return [];
   const files: string[] = [];
   const queue = [target];
@@ -66,7 +55,7 @@ async function collectFiles(target: string): Promise<string[]> {
       if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) queue.push(full);
-      else if (entry.isFile() && isTextFile(full) && files.length < MAX_FILES_PER_ATTACHMENT) files.push(full);
+      else if (entry.isFile() && isIndexable(full) && files.length < MAX_FILES_PER_ATTACHMENT) files.push(full);
     }
   }
   return files;
@@ -92,15 +81,14 @@ export async function ingestAttachment(
   for (const file of files) {
     if (total >= MAX_TOTAL_BYTES) break;
     const info = await stat(file).catch(() => undefined);
-    if (!info || info.size === 0) continue;
+    if (!info || info.size === 0 || info.size > MAX_EXTRACT_BYTES) continue;
     const buffer = await readFile(file).catch(() => undefined);
     if (!buffer) continue;
-    const isPdf = DOCUMENT_EXTENSIONS.has(path.extname(file).toLowerCase());
+    // One damaged document must not abort the whole folder import.
     let text: string;
     try {
-      text = isPdf ? pdfText(buffer) : buffer.subarray(0, MAX_FILE_BYTES).toString("utf8");
+      text = extractText(buffer, file);
     } catch {
-      // One damaged PDF must not abort the whole folder import.
       continue;
     }
     total += buffer.byteLength;
@@ -132,29 +120,6 @@ export async function ingestAttachments(
     }
   }
   return { files, chunks };
-}
-
-/** Turn one HTML document into reading-order text plus its title. */
-export function htmlToText(html: string): { title: string; text: string } {
-  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? "";
-  const text = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|head)[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|tr|section|article)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_all, code: string) => String.fromCharCode(Number(code)))
-    .replace(/[ \t\f\v]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  return { title: title.replace(/\s+/g, " "), text };
 }
 
 /** Fetch one page and index its text under the page URL. */

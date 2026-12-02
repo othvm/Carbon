@@ -8,10 +8,13 @@ export interface VoiceOptions {
   wakeWord: string;
   language: string;
   speakReplies: boolean;
-  /** "kokoro" speaks through a local OpenAI-compatible server, "system" uses the browser. */
-  tts?: "system" | "kokoro";
+  /** Kokoro voice for Latin-script replies. */
+  voice?: string;
+  /** Edge voice for Arabic replies; the server routes by script. */
+  arabicVoice?: string;
+  /** Playback pace of the chosen preset. */
+  speed?: number;
   kokoroUrl?: string;
-  kokoroVoice?: string;
   /** Empty means browser recognition; a URL switches to a local Whisper server. */
   sttUrl?: string;
   sttModel?: string;
@@ -158,41 +161,27 @@ export function useVoice(options: VoiceOptions): VoiceApi {
     if (phaseRef.current === "speaking") setPhaseBoth("listening");
   }, [setPhaseBoth]);
 
-  const speakSystem = useCallback(
-    (text: string) => {
-      if (typeof speechSynthesis === "undefined") return;
-      speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text.slice(0, 4000));
-      utterance.lang = optionsRef.current.language;
-      utterance.rate = 1.02;
-      utterance.pitch = 0.95;
-      speakingRef.current = true;
-      setPhaseBoth("speaking");
-      const done = () => {
-        speakingRef.current = false;
-        if (phaseRef.current === "speaking") setPhaseBoth("listening");
-      };
-      utterance.onend = done;
-      utterance.onerror = done;
-      speechSynthesis.speak(utterance);
-    },
-    [setPhaseBoth],
-  );
-
   const fetchSpeech = useCallback(async (text: string): Promise<string> => {
     const options = optionsRef.current;
     const base = (options.kokoroUrl || "http://127.0.0.1:8880").replace(/\/+$/, "");
-    const response = await fetch(`${base}/v1/audio/speech`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: "kokoro",
-        input: text,
-        voice: options.kokoroVoice || "af_heart",
-        response_format: "mp3",
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
+    const request = (): Promise<Response> =>
+      fetch(`${base}/v1/audio/speech`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "kokoro",
+          input: text,
+          voice: options.voice || "bm_george",
+          arabic_voice: options.arabicVoice || "",
+          speed: options.speed ?? 1,
+          response_format: "mp3",
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+    let response = await request();
+    // A cold speech connection drops its first request now and then; the retry
+    // keeps the chosen voice instead of switching to another one mid-reply.
+    if (!response.ok) response = await request();
     if (!response.ok) throw new Error(`Kokoro ${response.status}`);
     return URL.createObjectURL(await response.blob());
   }, []);
@@ -221,10 +210,6 @@ export function useVoice(options: VoiceOptions): VoiceApi {
     (text: string) => {
       const options = optionsRef.current;
       if (!options.speakReplies || !text.trim()) return;
-      if ((options.tts ?? "system") !== "kokoro") {
-        speakSystem(text);
-        return;
-      }
       cancelSpeech();
       speakingRef.current = true;
       setPhaseBoth("speaking");
@@ -252,13 +237,14 @@ export function useVoice(options: VoiceOptions): VoiceApi {
           speakingRef.current = false;
           if (phaseRef.current === "speaking") setPhaseBoth("listening");
         } catch {
-          // Server down or bad audio: fall back to the system voice.
+          // Stay silent rather than switch voices: one persona, always. The
+          // settings hint says speech needs the local server.
           speakingRef.current = false;
-          if (run === speechRunRef.current) speakSystem(text);
+          if (phaseRef.current === "speaking") setPhaseBoth("listening");
         }
       })();
     },
-    [cancelSpeech, fetchSpeech, playUrl, setPhaseBoth, speakSystem],
+    [cancelSpeech, fetchSpeech, playUrl, setPhaseBoth],
   );
 
   const handleFinal = useCallback(

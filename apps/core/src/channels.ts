@@ -2,6 +2,7 @@ import type { Channel } from "@carbon/protocol";
 import { Bot } from "grammy";
 import type { Store } from "./db.js";
 import type { RunEngine } from "./run-engine.js";
+import { transcribeAudio } from "./transcribe.js";
 
 interface TelegramHandle {
   kind: "telegram";
@@ -145,8 +146,35 @@ export class ChannelManager {
       }
 
       await ctx.replyWithChatAction("typing");
-      const reply = await this.run(fresh, text, `Telegram · ${ctx.chat.first_name ?? chatId}`);
+      const reply = await this.run(fresh, text, `Telegram · ${ctx.chat.first_name ?? chatId}`, chatId);
       await ctx.reply(reply);
+    });
+
+    // A voice note is a normal message that has to be heard first: the local
+    // Whisper server transcribes it, then the same run and thread as text.
+    bot.on("message:voice", async (ctx) => {
+      const fresh = this.store.getChannel(channelId);
+      if (!fresh) return;
+      const chatId = String(ctx.chat.id);
+      if (!list(fresh.config.allowedChatIds).includes(chatId)) {
+        await ctx.reply(
+          `This chat is not authorized. Open Carbon → Settings → Channels, then send:\n/pair ${fresh.config.pairingCode}`,
+        );
+        return;
+      }
+      await ctx.replyWithChatAction("typing");
+      try {
+        const text = await this.hear(ctx.message.voice.file_id, token);
+        if (!text) {
+          await ctx.reply("I could not make out that voice note. Try again a little closer to the microphone.");
+          return;
+        }
+        const reply = await this.run(fresh, text, `Telegram · ${ctx.chat.first_name ?? chatId}`, chatId);
+        await ctx.reply(reply);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        await ctx.reply(`Could not hear that voice note: ${reason}`);
+      }
     });
 
     try {
@@ -249,9 +277,11 @@ export class ChannelManager {
         channel_id: string;
         content: string;
         author?: { id?: string; bot?: boolean; username?: string };
+        attachments?: Array<{ url?: string; filename?: string; content_type?: string; size?: number }>;
       };
       const text = (message.content ?? "").trim();
-      if (!text || message.author?.bot || message.author?.id === botUserId) return;
+      const note = (message.attachments ?? []).find((item) => this.isVoiceNote(item));
+      if ((!text && !note) || message.author?.bot || message.author?.id === botUserId) return;
 
       const fresh = this.store.getChannel(channelId);
       if (!fresh) return;
@@ -281,7 +311,12 @@ export class ChannelManager {
           );
           return;
         }
-        const reply = await this.run(fresh, text, `Discord · ${message.author?.username ?? where}`);
+        const spoken = text || (await this.hearDiscord(note!).catch(() => ""));
+        if (!spoken) {
+          await this.discordSend(token, where, "I could not make out that voice note.");
+          return;
+        }
+        const reply = await this.run(fresh, spoken, `Discord · ${message.author?.username ?? where}`, where);
         await this.discordSend(token, where, reply);
       })();
     });
@@ -317,18 +352,58 @@ export class ChannelManager {
 
   /* -------------------------------- shared --------------------------------- */
 
-  /** One inbound message: its own thread, one run, one reply. */
-  private async run(channel: Channel, text: string, title: string): Promise<string> {
+  /** Telegram keeps the note on its CDN; the note itself is OGG/Opus. */
+  private async hear(fileId: string, token: string): Promise<string> {
+    const lookup = await fetch(
+      `https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`,
+      { signal: AbortSignal.timeout(10_000) },
+    );
+    const info = (await lookup.json()) as { ok?: boolean; result?: { file_path?: string } };
+    if (!info.ok || !info.result?.file_path) throw new Error("Telegram could not find that file");
+    const download = await fetch(`https://api.telegram.org/file/bot${token}/${info.result.file_path}`, {
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!download.ok) throw new Error(`Telegram download ${download.status}`);
+    return transcribeAudio(new Uint8Array(await download.arrayBuffer()), "voice.ogg", this.store.getSettings().voice);
+  }
+
+  /** Only recordings, not every file someone drops in a channel. */
+  private isVoiceNote(item: { filename?: string; content_type?: string; size?: number }): boolean {
+    if ((item.size ?? 0) > 25 * 1024 * 1024) return false;
+    if ((item.content_type ?? "").startsWith("audio/")) return true;
+    return /\.(ogg|opus|mp3|m4a|wav|webm|flac)$/i.test(item.filename ?? "");
+  }
+
+  private async hearDiscord(item: { url?: string }): Promise<string> {
+    if (!item.url) throw new Error("That attachment has no download URL");
+    const download = await fetch(item.url, { signal: AbortSignal.timeout(30_000) });
+    if (!download.ok) throw new Error(`Discord download ${download.status}`);
+    return transcribeAudio(new Uint8Array(await download.arrayBuffer()), "voice.ogg", this.store.getSettings().voice);
+  }
+
+  /**
+   * One inbound message: one run, one reply, inside the thread that belongs to
+   * that chat. A chat keeps its thread, so the app shows one conversation per
+   * Telegram/Discord chat and follow-up messages still have their context.
+   */
+  private async run(channel: Channel, text: string, title: string, conversation?: string): Promise<string> {
     const workspaceId = channel.workspaceId || this.store.listWorkspaces()[0]?.id || "";
     const workspace = this.store.getWorkspace(workspaceId);
     if (!workspace) return "No workspace is linked to this channel.";
 
-    const thread = this.store.createThread({
-      workspaceId,
-      title,
-      mode: "chat",
-      permission: channel.permission,
-    });
+    const key = conversation ? `thread:${conversation}` : "";
+    const saved = key ? channel.config[key] : undefined;
+    // A thread deleted in the app is recreated rather than written into nowhere.
+    let thread = saved ? this.store.getThread(saved) : undefined;
+    if (!thread) {
+      thread = this.store.createThread({
+        workspaceId,
+        title,
+        mode: "chat",
+        permission: channel.permission,
+      });
+      if (key) this.store.patchChannelConfig(channel.id, { [key]: thread.id });
+    }
     this.store.addMessage({ threadId: thread.id, role: "user", content: text });
 
     const { runId, done } = this.engine.startRun({

@@ -366,7 +366,9 @@ const appearanceDefaults = {
 const engineDefaults = {
   mode: "auto" as const,
   temperature: 0.4,
-  local: { url: "http://127.0.0.1:11434", model: "" },
+  // Auto lets Ollama place layers where they fit; "cpu" keeps the card empty for
+  // another model, "gpu" insists on it.
+  local: { url: "http://127.0.0.1:11434", model: "", gpu: "auto" as const },
   cloud: { preset: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4.1-mini", keys: [] as string[] },
 };
 
@@ -380,13 +382,20 @@ const voiceDefaults = {
   // manual = the microphone opens only from the waveform button, app = while
   // Carbon has the focus, system = keeps hearing the wake word from other apps.
   wakeScope: "app" as const,
+  // One preset decides the voice for both scripts, so replies always sound the same.
+  preset: "jarvis" as const,
+  // Replies are spoken in English by default because Kokoro renders them locally
+  // and instantly; "ar" switches to the best Arabic neural voice instead.
+  replyLanguage: "en" as const,
   language: "en-US",
   speakReplies: false,
-  tts: "system" as const,
   kokoroUrl: "http://127.0.0.1:8880",
-  kokoroVoice: "af_heart",
   sttUrl: "",
   sttModel: "whisper-1",
+  // Voice runs on the CPU unless asked otherwise: the graphics card belongs to
+  // the model, and a 6GB card has no room for both.
+  ttsDevice: "cpu" as const,
+  sttDevice: "cpu" as const,
 };
 
 const channelDefaults = { defaultWorkspaceId: "" };
@@ -410,6 +419,7 @@ export const SettingsSchema = z.object({
         .object({
           url: z.string().default("http://127.0.0.1:11434"),
           model: z.string().default(""),
+          gpu: z.enum(["auto", "cpu", "gpu"]).default("auto"),
         })
         .default(engineDefaults.local),
       cloud: z
@@ -442,14 +452,16 @@ export const SettingsSchema = z.object({
       wakeScope: z.enum(["manual", "app", "system"]).default("app"),
       language: z.string().default("en-US"),
       speakReplies: z.boolean().default(false),
-      // Kokoro runs locally over an OpenAI-compatible speech endpoint. The system
-      // voice stays the fallback so speech works even when the server is off.
-      tts: z.enum(["system", "kokoro"]).default("system"),
+      // The spoken persona: Jarvis or Maryam. It replaces the old engine switch,
+      // which is what let a reply come back in an unrelated system voice.
+      preset: z.enum(["jarvis", "maryam"]).default("jarvis"),
+      replyLanguage: z.enum(["en", "ar"]).default("en"),
       kokoroUrl: z.string().default("http://127.0.0.1:8880"),
-      kokoroVoice: z.string().default("af_heart"),
       // A local Whisper server (OpenAI-compatible) replaces browser recognition.
       sttUrl: z.string().default(""),
       sttModel: z.string().default("whisper-1"),
+      ttsDevice: z.enum(["cpu", "cuda"]).default("cpu"),
+      sttDevice: z.enum(["cpu", "cuda", "auto"]).default("cpu"),
     })
     .default(voiceDefaults),
   channels: z

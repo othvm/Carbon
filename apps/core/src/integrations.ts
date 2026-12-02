@@ -40,7 +40,61 @@ const supabaseRef = (url: string): string => {
   }
 };
 
+const METHOD_WHITELIST = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
+
+/** `{{service:field}}` pulls a stored credential without it ever reaching the model. */
+const resolveCredentials = (value: string): string =>
+  value.replace(/\{\{\s*([\w.-]+)\s*:\s*([\w.-]+)\s*\}\}/g, (_all, id: string, field: string) => {
+    const secret = serviceField(id.trim().toLowerCase(), field.trim());
+    if (!secret) {
+      throw new Error(`No credential ${id}.${field} — add it in Settings › Connections`);
+    }
+    return secret;
+  });
+
 export const INTEGRATION_TOOLS: ToolSpec[] = [
+  {
+    name: "http_request",
+    description:
+      "Call any HTTP API Carbon has no dedicated tool for (REST, GraphQL, webhooks). Put a stored credential in a header as {{service:field}}, e.g. {{github:token}}; it is injected server-side and never shown to the model.",
+    risk: "write",
+    parameters: {
+      type: "object",
+      properties: {
+        method: { type: "string", description: "GET | POST | PUT | PATCH | DELETE | HEAD, default GET" },
+        url: { type: "string", description: "Full http(s) URL" },
+        headers: { type: "object", description: "Header name → value; {{service:field}} is resolved" },
+        body: { type: "object", description: "JSON body for POST/PUT/PATCH" },
+      },
+      required: ["url"],
+    },
+    async execute(args) {
+      const url = str(args.url).trim();
+      if (!/^https?:\/\//i.test(url)) throw new Error("Only http(s) URLs can be requested");
+      const method = str(args.method, "GET").toUpperCase();
+      if (!METHOD_WHITELIST.has(method)) throw new Error(`Unsupported method: ${method}`);
+      const headers: Record<string, string> = { accept: "application/json, text/plain;q=0.9" };
+      let hasContentType = false;
+      for (const [name, value] of Object.entries((args.headers as Record<string, unknown>) ?? {})) {
+        if (typeof value !== "string" || !name.trim()) continue;
+        if (name.toLowerCase() === "content-type") hasContentType = true;
+        headers[name.trim()] = resolveCredentials(value);
+      }
+      const sendsBody = args.body !== undefined && args.body !== null && method !== "GET" && method !== "HEAD";
+      if (sendsBody && !hasContentType) headers["content-type"] = "application/json";
+      const result = await request(url, {
+        method,
+        headers,
+        ...(sendsBody
+          ? { body: typeof args.body === "string" ? args.body : JSON.stringify(args.body) }
+          : {}),
+        timeoutMs: 45_000,
+      });
+      if (!result.ok) fail(url, result);
+      // Headers are useful when a tool needs a link rather than a payload.
+      return result.text.slice(0, 12_000);
+    },
+  },
   {
     name: "linear_graphql",
     description: "Run a Linear GraphQL query or mutation with Carbon's Linear API key.",

@@ -41,10 +41,11 @@ server.listen(config.port, config.host, () => {
 
 routines.start();
 void channels.startAll();
-// Kokoro/Whisper: reuse the running local server or start it in the background.
-void ensureVoiceServer();
-// Ollama only when the user asked for it, and never over a server already running.
 const settings = store.getSettings();
+// Kokoro/Whisper: reuse the running local server or start it in the background,
+// on the devices the user picked (CPU by default).
+void ensureVoiceServer(settings.voice);
+// Ollama only when the user asked for it, and never over a server already running.
 if (settings.runtime.startOllama) void ensureOllama(settings.engine.local.url);
 
 // Load API tools first so a run can use them immediately, then attach MCP servers

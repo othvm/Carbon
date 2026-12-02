@@ -4,6 +4,7 @@ import { useApp, type Page } from "./store";
 import { useI18n } from "./i18n";
 import { applyAppearance } from "./appearance";
 import { useVoice } from "./voice";
+import { speechVoice } from "./voices";
 import { TitleBar } from "./components/TitleBar";
 import { Rail, Sidebar } from "./components/Sidebar";
 import { Composer } from "./components/Composer";
@@ -76,10 +77,10 @@ export default function App() {
     };
   }, []);
 
-  // Live conversation defaults to a British male Kokoro voice (Jarvis-like);
-  // an explicitly chosen voice in Settings still wins.
-  const configuredVoice = settings?.voice.kokoroVoice ?? "af_heart";
-  const voiceName = voiceMode && configuredVoice === "af_heart" ? "bm_george" : configuredVoice;
+  // One persona, one reply language: English runs on Kokoro (local and instant),
+  // Arabic on the Arabic neural voice. Switching the language never changes who
+  // Carbon sounds like.
+  const speech = speechVoice(settings?.voice.preset, settings?.voice.replyLanguage);
 
   const wakeScope = settings?.voice.wakeScope ?? "app";
   const listening =
@@ -90,11 +91,12 @@ export default function App() {
   const voice = useVoice({
     enabled: listening,
     wakeWord: settings?.voice.wakeWord ?? "carbon",
-    language: settings?.voice.language ?? "ar-EG",
+    language: settings?.voice.language ?? "en-US",
     speakReplies: settings?.voice.speakReplies ?? false,
-    tts: settings?.voice.tts ?? "system",
+    voice: speech.voice,
+    arabicVoice: speech.arabicVoice,
+    speed: speech.speed,
     kokoroUrl: settings?.voice.kokoroUrl ?? "http://127.0.0.1:8880",
-    kokoroVoice: voiceName,
     sttUrl: settings?.voice.sttUrl ?? "",
     sttModel: settings?.voice.sttModel ?? "whisper-1",
     detectLanguage: voiceMode,
