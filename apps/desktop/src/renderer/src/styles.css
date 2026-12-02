@@ -489,10 +489,13 @@
 
 /* ------------------------- voice mode ------------------------- */
 
+/* Portalled to <body> and layered above every page surface (menus 60,
+   sheets 90), so the bars can never sit behind content or be clipped by a
+   scroll box. The toast (120) stays above so alerts still read in voice mode. */
 .voice-overlay {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 100;
   display: grid;
   place-items: center;
   background: rgb(0 0 0 / 0.34);

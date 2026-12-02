@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { Icon, Waveform } from "@carbon/ui";
 import type { VoiceApi } from "../voice";
 import { useI18n } from "../i18n";
@@ -39,7 +40,9 @@ export function VoiceDock({
           ? t("voiceThinking")
           : "";
 
-  return (
+  // Portalled to <body>: the dock lives above the app shell, so no page
+  // scroll box or stacking context can clip or cover the floating bars.
+  return createPortal(
     <div className="voice-overlay" onClick={onClose}>
       <div
         className={`voice-dock is-mode ${working ? "is-working" : ""}`}
@@ -78,6 +81,7 @@ export function VoiceDock({
           <span className="voice-label">{wakeRequired ? t("wakeHint") : t("liveVoiceHint")}</span>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
