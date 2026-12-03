@@ -1,7 +1,8 @@
 import type { Channel } from "@carbon/protocol";
-import { Bot } from "grammy";
+import { Bot, InputFile, type Context } from "grammy";
 import type { Store } from "./db.js";
 import type { RunEngine } from "./run-engine.js";
+import { synthesizeSpeech } from "./speech.js";
 import { transcribeAudio } from "./transcribe.js";
 
 interface TelegramHandle {
@@ -148,6 +149,7 @@ export class ChannelManager {
       await ctx.replyWithChatAction("typing");
       const reply = await this.run(fresh, text, `Telegram · ${ctx.chat.first_name ?? chatId}`, chatId);
       await ctx.reply(reply);
+      await this.speakTelegram(ctx, bot, reply);
     });
 
     // A voice note is a normal message that has to be heard first: the local
@@ -171,6 +173,7 @@ export class ChannelManager {
         }
         const reply = await this.run(fresh, text, `Telegram · ${ctx.chat.first_name ?? chatId}`, chatId);
         await ctx.reply(reply);
+        await this.speakTelegram(ctx, bot, reply);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         await ctx.reply(`Could not hear that voice note: ${reason}`);
@@ -318,6 +321,7 @@ export class ChannelManager {
         }
         const reply = await this.run(fresh, spoken, `Discord · ${message.author?.username ?? where}`, where);
         await this.discordSend(token, where, reply);
+        await this.speakDiscord(token, where, reply);
       })();
     });
 
@@ -347,6 +351,44 @@ export class ChannelManager {
       } catch (error) {
         console.error("[discord]", error instanceof Error ? error.message : error);
       }
+    }
+  }
+
+  /* -------------------------------- voice ---------------------------------- */
+
+  /** The same spoken reply the window would play, sent as a Telegram audio note. */
+  private async speakTelegram(ctx: Context, bot: Bot, text: string): Promise<void> {
+    const settings = this.store.getSettings();
+    if (!settings.voice.speakReplies || !ctx.chat) return;
+    const audio = await synthesizeSpeech(text, settings);
+    if (!audio) return;
+    try {
+      await ctx.replyWithChatAction("record_voice");
+      await bot.api.sendAudio(ctx.chat.id, new InputFile(audio.buffer, `carbon.${audio.extension}`), {
+        title: "Carbon",
+      });
+    } catch (error) {
+      // A failed audio upload must not hide the text reply that already arrived.
+      console.error("[telegram] voice reply", error instanceof Error ? error.message : error);
+    }
+  }
+
+  private async speakDiscord(token: string, channelId: string, text: string): Promise<void> {
+    const settings = this.store.getSettings();
+    if (!settings.voice.speakReplies) return;
+    const audio = await synthesizeSpeech(text, settings);
+    if (!audio) return;
+    try {
+      const form = new FormData();
+      form.append("payload_json", JSON.stringify({}));
+      form.append("files[0]", new Blob([new Uint8Array(audio.buffer)], { type: audio.mime }), `carbon.${audio.extension}`);
+      await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
+        method: "POST",
+        headers: { authorization: `Bot ${token}` },
+        body: form,
+      });
+    } catch (error) {
+      console.error("[discord] voice reply", error instanceof Error ? error.message : error);
     }
   }
 
