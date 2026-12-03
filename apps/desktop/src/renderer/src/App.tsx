@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, SegmentedControl } from "@carbon/ui";
 import { useApp, type Page } from "./store";
 import { useI18n } from "./i18n";
@@ -33,6 +33,7 @@ export default function App() {
     voiceMode,
     setVoiceMode,
     messages,
+    liveText,
     runStatus,
     settings,
     workspaces,
@@ -109,11 +110,44 @@ export default function App() {
     return reversed.find((message) => message.role === "assistant");
   }, [messages]);
 
+  // Speak the reply as it streams: the first complete sentence goes to Kokoro
+  // while the rest is still being generated.
+  const spokenCharsRef = useRef(0);
+  const streamedRef = useRef(false);
+  useEffect(() => {
+    if (!settings?.voice.speakReplies) return;
+    if (!liveText) {
+      if (spokenCharsRef.current > 0) {
+        spokenCharsRef.current = 0;
+        voice.endStream();
+      }
+      return;
+    }
+    if (liveText.length <= spokenCharsRef.current) {
+      // A new message resets the stream instead of replaying an old prefix.
+      spokenCharsRef.current = liveText.length;
+      return;
+    }
+    const delta = liveText.slice(spokenCharsRef.current);
+    spokenCharsRef.current = liveText.length;
+    if (!streamedRef.current) {
+      streamedRef.current = true;
+      voice.beginStream();
+    }
+    voice.appendStream(delta);
+  }, [liveText, settings?.voice.speakReplies, voice]);
+
   useEffect(() => {
     if (!lastAssistant || !settings?.voice.speakReplies) return;
     const key = `spoken:${lastAssistant.id}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
+    // The stream already spoke it; only the tail may be missing.
+    if (streamedRef.current) {
+      streamedRef.current = false;
+      voice.endStream(lastAssistant.content);
+      return;
+    }
     voice.speak(lastAssistant.content);
   }, [lastAssistant, settings?.voice.speakReplies, voice]);
 

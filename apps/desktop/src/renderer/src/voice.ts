@@ -36,10 +36,20 @@ export interface VoiceApi {
   stop: () => void;
   speak: (text: string) => void;
   cancelSpeech: () => void;
+  /** Speak a reply while it is still streaming: complete sentences play immediately. */
+  beginStream: () => void;
+  appendStream: (delta: string) => void;
+  endStream: (text?: string) => void;
 }
 
 /** A local recorder stops this long after the user stops talking. */
 const VAD_SILENCE_MS = 650;
+/** A sentence that sounds unfinished gets more room; a direct question less. */
+const VAD_SILENCE_UNFINISHED_MS = 900;
+const VAD_SILENCE_QUESTION_MS = 450;
+/** Sustained energy while Carbon speaks means the user took the turn. */
+const BARGE_RMS = 0.05;
+const BARGE_FRAMES = 4;
 /** Ignore blips shorter than this so a cough is not sent to Whisper. */
 const VAD_MIN_SPEECH_MS = 250;
 /** Hard cap so one long monologue still produces a transcript. */
@@ -86,6 +96,21 @@ export function useVoice(options: VoiceOptions): VoiceApi {
   /** Invalidates an in-flight start when listening is stopped or restarted. */
   const lifecycleRef = useRef(0);
   const awakeRef = useRef(false);
+  /** Set after cancelSpeech exists, so the meter can interrupt playback. */
+  const bargeRef = useRef<() => void>(() => undefined);
+  const bargeFramesRef = useRef(0);
+  /** Playback's own first moments are never a takeover. */
+  const speechStartedAtRef = useRef(0);
+  const streamQueueRef = useRef<{
+    active: boolean;
+    buffer: string;
+    queue: string[];
+    busy: boolean;
+    ended: boolean;
+    run: number;
+  }>({ active: false, buffer: "", queue: [], busy: false, ended: false, run: 0 });
+  const pumpRef = useRef<() => void>(() => undefined);
+  const lastFinalRef = useRef("");
   const speakingRef = useRef(false);
   const phaseRef = useRef<VoicePhase>("off");
   const optionsRef = useRef(options);
@@ -132,6 +157,19 @@ export function useVoice(options: VoiceOptions): VoiceApi {
         }
         const rms = Math.sqrt(sum / data.length);
         setLevel(Math.min(1, rms * 4.5));
+        // Barge-in: waiting for Whisper would let the reply talk over the user.
+        // A short run of loud frames stops playback at once and reopens the mic.
+        if (speakingRef.current && performance.now() - speechStartedAtRef.current > 350) {
+          if (rms > BARGE_RMS) {
+            bargeFramesRef.current += 1;
+            if (bargeFramesRef.current >= BARGE_FRAMES) {
+              bargeFramesRef.current = 0;
+              bargeRef.current();
+            }
+          } else {
+            bargeFramesRef.current = 0;
+          }
+        }
         rafRef.current = requestAnimationFrame(tick);
       };
       rafRef.current = requestAnimationFrame(tick);
@@ -158,8 +196,13 @@ export function useVoice(options: VoiceOptions): VoiceApi {
       playbackRef.current = null;
     }
     speakingRef.current = false;
+    streamQueueRef.current.active = false;
+    streamQueueRef.current.queue = [];
+    streamQueueRef.current.buffer = "";
     if (phaseRef.current === "speaking") setPhaseBoth("listening");
   }, [setPhaseBoth]);
+
+  bargeRef.current = cancelSpeech;
 
   const fetchSpeech = useCallback(async (text: string): Promise<string> => {
     const options = optionsRef.current;
@@ -212,6 +255,7 @@ export function useVoice(options: VoiceOptions): VoiceApi {
       if (!options.speakReplies || !text.trim()) return;
       cancelSpeech();
       speakingRef.current = true;
+      speechStartedAtRef.current = performance.now();
       setPhaseBoth("speaking");
       const run = speechRunRef.current;
       const chunks = splitSpeech(text.slice(0, 4000));
@@ -247,9 +291,81 @@ export function useVoice(options: VoiceOptions): VoiceApi {
     [cancelSpeech, fetchSpeech, playUrl, setPhaseBoth],
   );
 
+  /** Plays complete sentences as the reply streams; the first one starts early. */
+  const pumpStream = useCallback(async (): Promise<void> => {
+    const state = streamQueueRef.current;
+    if (state.busy) return;
+    state.busy = true;
+    const run = state.run;
+    try {
+      while (state.active && state.queue.length > 0 && run === state.run) {
+        const sentence = state.queue.shift()!;
+        const url = await fetchSpeech(sentence);
+        if (!state.active || run !== state.run) {
+          URL.revokeObjectURL(url);
+          break;
+        }
+        const played = await playUrl(url);
+        if (!played) break;
+      }
+    } catch {
+      // The local server went away; stay silent rather than switch voices.
+    }
+    state.busy = false;
+    if (state.active && state.queue.length > 0) {
+      pumpRef.current();
+    } else if (state.active && state.ended && run === state.run) {
+      state.active = false;
+      speakingRef.current = false;
+      if (phaseRef.current === "speaking") setPhaseBoth("listening");
+    }
+  }, [fetchSpeech, playUrl, setPhaseBoth]);
+
+  pumpRef.current = () => void pumpStream();
+
+  const beginStream = useCallback(() => {
+    if (!optionsRef.current.speakReplies) return;
+    cancelSpeech();
+    const state = streamQueueRef.current;
+    state.run += 1;
+    state.active = true;
+    state.buffer = "";
+    state.queue = [];
+    state.busy = false;
+    state.ended = false;
+    speakingRef.current = true;
+    speechStartedAtRef.current = performance.now();
+    // Speaking must not revive a voice session that is switched off.
+    if (phaseRef.current !== "off") setPhaseBoth("speaking");
+  }, [cancelSpeech, setPhaseBoth]);
+
+  const appendStream = useCallback((delta: string) => {
+    const state = streamQueueRef.current;
+    if (!state.active) return;
+    state.buffer += delta;
+    // Flush only finished sentences: a half sentence sounds worse than a beat of silence.
+    const match = state.buffer.match(/^([\s\S]*?[.!?؟…])\s+/);
+    if (!match) return;
+    state.buffer = state.buffer.slice(match[0].length);
+    const sentence = match[1]!.trim();
+    if (sentence.length >= 2) state.queue.push(sentence.slice(0, 1200));
+    pumpRef.current();
+  }, []);
+
+  const endStream = useCallback((text?: string) => {
+    const state = streamQueueRef.current;
+    if (!state.active) return;
+    const rest = (text ?? state.buffer).trim();
+    state.buffer = "";
+    state.ended = true;
+    if (rest) state.queue.push(rest.slice(0, 4000));
+    pumpRef.current();
+  }, []);
+
   const handleFinal = useCallback(
     (clean: string) => {
       if (!clean) return;
+      lastFinalRef.current = clean;
       if (speakingRef.current) cancelSpeech();
 
       if (optionsRef.current.requireWake === false) {
@@ -428,7 +544,20 @@ export function useVoice(options: VoiceOptions): VoiceApi {
         finishUtterance();
         return;
       }
-      const quiet = rms < silenceThreshold() && now - lastVoiceAt > VAD_SILENCE_MS;
+      // Endpointing follows the words: a trailing conjunction buys time, a direct
+      // question or a very long monologue does not need the full pause.
+      const spoken = lastFinalRef.current.slice(-80).toLowerCase();
+      const silenceNeeded = (): number => {
+        if (/(^|[\s,])(and|but|because|so|then|or|with|و|لكن|لأن|ثم|أو)$/.test(spoken)) {
+          return VAD_SILENCE_UNFINISHED_MS;
+        }
+        if (/[?؟]$/.test(spoken) || /^(what|who|when|where|why|how|is|are|do|does|did|can|could|would|will|هل|ما|كيف|لماذا)\b/.test(spoken)) {
+          return VAD_SILENCE_QUESTION_MS;
+        }
+        if (now - startedAt > 6000) return VAD_SILENCE_UNFINISHED_MS;
+        return VAD_SILENCE_MS;
+      };
+      const quiet = rms < silenceThreshold() && now - lastVoiceAt > silenceNeeded();
       const long = now - startedAt > VAD_MIN_SPEECH_MS;
       if (quiet && long) finishUtterance();
     };
@@ -568,5 +697,18 @@ export function useVoice(options: VoiceOptions): VoiceApi {
     if (options.language && recognitionRef.current) recognitionRef.current.lang = options.language;
   }, [options.language]);
 
-  return { phase, level, transcript, error, supported, start, stop, speak, cancelSpeech };
+  return {
+    phase,
+    level,
+    transcript,
+    error,
+    supported,
+    start,
+    stop,
+    speak,
+    cancelSpeech,
+    beginStream,
+    appendStream,
+    endStream,
+  };
 }
