@@ -213,9 +213,7 @@ export function Settings() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           model: "kokoro",
-          input: arabic
-            ? "مساء الخير. أنا كربون، تحت أمرك."
-            : "Good evening. I am Carbon, at your service.",
+          input: arabic ? t("voicePreviewLine") : "Good evening. I am Carbon, at your service.",
           voice: voice.voice,
           arabic_voice: voice.arabicVoice,
           speed: voice.speed,

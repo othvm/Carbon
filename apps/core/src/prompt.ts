@@ -20,6 +20,7 @@ export function systemPrompt(input: {
     "For any HTTP API without a dedicated tool use http_request, which is the generic escape hatch.",
     "If a tool reports a missing credential, say which one is missing; never simulate its output.",
     "Long tool results are truncated; read a narrower range when you need more instead of repeating the same call.",
+    "Write files, notes and memory entries in English even when the conversation is in another language: English costs the fewest tokens.",
   ];
 
   const modeRules =

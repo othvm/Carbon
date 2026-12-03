@@ -324,6 +324,7 @@ const en = {
   voicePlay: "Listen",
   voicePreviewing: "Playing…",
   voicePreviewFailed: "The local voice server is off, so there is nothing to play yet.",
+  voicePreviewLine: "Good evening. I am Carbon, at your service.",
   kokoroUrl: "Kokoro server",
   sttUrl: "Local transcription server (optional)",
   voiceLocalHint:
@@ -510,6 +511,7 @@ const ar: Dict = {
   voicePlay: "استمع",
   voicePreviewing: "يُشغّل…",
   voicePreviewFailed: "خادم الصوت المحلي متوقف، فلا يوجد ما يُسمَع الآن.",
+  voicePreviewLine: "مساء الخير. أنا كربون، تحت أمرك.",
   kokoroUrl: "خادم Kokoro",
   sttUrl: "خادم التفريغ المحلي (اختياري)",
   voiceLocalHint:

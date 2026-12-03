@@ -74,7 +74,7 @@ STATE = {
     "started": time.time(),
 }
 
-# Small replay cache: short replies ("تم.", "Sure.") become instant.
+# Small replay cache: short replies ("Done.", "Sure.") become instant.
 CACHE: "OrderedDict[tuple[str, str, float, str], tuple[bytes, str]]" = OrderedDict()
 CACHE_LOCK = threading.Lock()
 CACHE_MAX_BYTES = 24 * 1024 * 1024

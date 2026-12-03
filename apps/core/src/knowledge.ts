@@ -149,7 +149,6 @@ export async function ingestUrl(
 const STOP_WORDS = new Set([
   "the", "and", "for", "with", "that", "this", "from", "what", "when", "where", "which",
   "how", "why", "are", "was", "were", "you", "your", "can", "does", "did", "about", "into",
-  "هذا", "هذه", "ذلك", "التي", "الذي", "على", "في", "من", "عن", "إلى", "ما", "هل", "كيف",
 ]);
 
 const tokenize = (text: string): string[] => {

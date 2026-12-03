@@ -260,7 +260,8 @@ export function useVoice(options: VoiceOptions): VoiceApi {
         return;
       }
       if (!awakeRef.current) {
-        // Matched by sound, not spelling: «كربون», «كربان», «سربون» or "carbon" all wake it.
+        // Matched by sound, not spelling: the Arabic spellings of "carbon"
+        // (karbon, karban, sarbon) and the Latin word all wake it.
         const hit = findWake(clean, optionsRef.current.wakeWord);
         if (hit) {
           awakeRef.current = true;
