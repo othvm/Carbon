@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Routine, RoutineSchedule } from "@carbon/protocol";
-import { Badge, EmptyState, GlassButton, Icon, Sheet } from "@carbon/ui";
+import { Badge, EmptyState, GlassButton, Icon, Row, Sheet, ToggleSwitch } from "@carbon/ui";
 import { apiClient } from "../api";
 import { useApp } from "../store";
 import { dateLocale, useI18n } from "../i18n";
@@ -17,6 +17,8 @@ export function Routines() {
   const [minutes, setMinutes] = useState(60);
   const [expression, setExpression] = useState("0 9 * * *");
   const [busy, setBusy] = useState(false);
+  const [voice, setVoice] = useState(false);
+  const [announce, setAnnounce] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = (): void => {
@@ -47,6 +49,8 @@ export function Routines() {
         schedule,
         permission: "read-only",
         enabled: true,
+        voice,
+        announce,
       });
       setName("");
       setPrompt("");
@@ -171,6 +175,12 @@ export function Routines() {
             />
           </div>
         )}
+        <Row label={t("routineVoice")} detail={t("routineVoiceHint")}>
+          <ToggleSwitch label={t("routineVoice")} checked={voice} onChange={setVoice} />
+        </Row>
+        <Row label={t("routineAnnounce")} detail={t("routineAnnounceHint")}>
+          <ToggleSwitch label={t("routineAnnounce")} checked={announce} onChange={setAnnounce} />
+        </Row>
         {error ? <p className="tiny">{error}</p> : null}
         <div className="row-inline" style={{ marginTop: 12, justifyContent: "flex-end" }}>
           <GlassButton onClick={() => setOpen(false)}>{t("cancel")}</GlassButton>

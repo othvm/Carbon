@@ -108,6 +108,26 @@ export interface ServiceView {
   hint: string;
 }
 
+export interface SignalView {
+  id: string;
+  kind: string;
+  key: string;
+  value: number;
+  severity: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface SkillView {
+  name: string;
+  description: string;
+  tags: string[];
+  permissions: string[];
+  path: string;
+  source: "store" | "extra";
+  bytes: number;
+}
+
 export interface RemoteStatus {
   enabled: boolean;
   port: number;
@@ -224,6 +244,12 @@ export const apiClient = {
   deleteRoutine: (id: string) => api<{ ok: boolean }>(`/api/routines/${id}`, { method: "DELETE" }),
   search: (q: string) => api<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`),
   tools: () => api<Array<{ name: string; description: string; risk: string }>>("/api/tools"),
+  watcher: () => api<{ enabled: boolean; signals: SignalView[] }>("/api/watcher"),
+  skills: () => api<{ skills: SkillView[]; root: string }>("/api/skills"),
+  installSkill: (source: string) =>
+    api<SkillView>("/api/skills", { method: "POST", body: JSON.stringify({ source }) }),
+  removeSkill: (name: string) =>
+    api<{ ok: boolean }>(`/api/skills/${encodeURIComponent(name)}`, { method: "DELETE" }),
   library: () => api<Array<Record<string, unknown>>>("/api/library"),
   memories: (workspaceId?: string) =>
     api<Memory[]>(`/api/memories${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`),

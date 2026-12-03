@@ -157,6 +157,8 @@ function toRoutine(r: Row): Routine {
     schedule,
     permission: str(r.permission, "read-only") as PermissionMode,
     enabled: bool(r.enabled),
+    voice: bool(r.voice),
+    announce: bool(r.announce),
     ...(r.next_run_at ? { nextRunAt: str(r.next_run_at) } : {}),
     ...(r.last_run_at ? { lastRunAt: str(r.last_run_at) } : {}),
     ...(r.last_status ? { lastStatus: str(r.last_status) } : {}),
@@ -340,6 +342,11 @@ export class Store {
         id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, action TEXT NOT NULL,
         detail TEXT, created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS signals (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, key TEXT NOT NULL, value REAL NOT NULL,
+        severity TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_signals_key ON signals(key, created_at DESC);
       CREATE TABLE IF NOT EXISTS checkpoints (
         id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, path TEXT NOT NULL,
         run_id TEXT, content TEXT NOT NULL, created_at TEXT NOT NULL
@@ -373,6 +380,13 @@ export class Store {
     }
     this.db.exec("UPDATE memories SET title = substr(content, 1, 80) WHERE title = ''");
     this.db.exec("UPDATE memories SET updated_at = created_at WHERE updated_at IS NULL");
+    for (const column of ["voice INTEGER NOT NULL DEFAULT 0", "announce INTEGER NOT NULL DEFAULT 0"]) {
+      try {
+        this.db.exec(`ALTER TABLE routines ADD COLUMN ${column}`);
+      } catch {
+        /* already migrated */
+      }
+    }
 
     const count = this.db.prepare("SELECT COUNT(*) AS c FROM workspaces").get() as Row;
     if (num(count.c) === 0) {
@@ -965,12 +979,14 @@ export class Store {
     schedule: RoutineSchedule;
     permission: PermissionMode;
     enabled: boolean;
+    voice?: boolean;
+    announce?: boolean;
     nextRunAt?: string;
   }): Routine {
     const id = ulid();
     this.db
       .prepare(
-        "INSERT INTO routines (id,name,prompt,workspace_id,schedule,permission,enabled,next_run_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO routines (id,name,prompt,workspace_id,schedule,permission,enabled,voice,announce,next_run_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
       )
       .run(
         id,
@@ -980,6 +996,8 @@ export class Store {
         JSON.stringify(input.schedule),
         input.permission,
         input.enabled ? 1 : 0,
+        input.voice ? 1 : 0,
+        input.announce ? 1 : 0,
         input.nextRunAt ?? null,
         iso(),
       );
@@ -1098,6 +1116,50 @@ export class Store {
 
   listMemoriesForWorkspace(workspaceId: string, limit = 50): MemoryRow[] {
     return this.listMemoryRowsForWorkspace(workspaceId, limit);
+  }
+
+  /* ---------------- watcher signals ---------------- */
+
+  addSignal(input: { kind: string; key: string; value: number; severity: string; note?: string }): void {
+    this.db
+      .prepare("INSERT INTO signals (id,kind,key,value,severity,note,created_at) VALUES (?,?,?,?,?,?,?)")
+      .run(ulid(), input.kind, input.key, input.value, input.severity, input.note ?? null, iso());
+  }
+
+  listSignals(limit = 100): Array<{
+    id: string;
+    kind: string;
+    key: string;
+    value: number;
+    severity: string;
+    note: string;
+    createdAt: string;
+  }> {
+    return (this.db.prepare("SELECT * FROM signals ORDER BY created_at DESC LIMIT ?").all(limit) as Row[]).map(
+      (row) => ({
+        id: str(row.id),
+        kind: str(row.kind),
+        key: str(row.key),
+        value: num(row.value),
+        severity: str(row.severity, "info"),
+        note: str(row.note),
+        createdAt: str(row.created_at),
+      }),
+    );
+  }
+
+  /** Minutes since the last alert for this key, so the same problem is not repeated. */
+  minutesSinceSignal(key: string): number | null {
+    const row = this.db
+      .prepare("SELECT created_at FROM signals WHERE key = ? ORDER BY created_at DESC LIMIT 1")
+      .get(key) as Row | undefined;
+    if (!row) return null;
+    return (Date.now() - Date.parse(str(row.created_at))) / 60_000;
+  }
+
+  pruneSignals(days = 7): number {
+    const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
+    return Number(this.db.prepare("DELETE FROM signals WHERE created_at < ?").run(cutoff).changes ?? 0);
   }
 
   knowledgeDocHash(workspaceId: string, source: string): string | undefined {

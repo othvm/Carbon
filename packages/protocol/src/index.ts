@@ -402,6 +402,16 @@ const channelDefaults = { defaultWorkspaceId: "" };
 
 const remoteDefaults = { enabled: false, port: 4320 };
 
+const skillsDefaults = { paths: [] as string[] };
+
+const watcherDefaults = {
+  // Off by default: nothing samples the machine until the user asks for it.
+  enabled: false,
+  // Speaking first is a separate, louder permission than watching.
+  speak: false,
+  intervalSec: 60,
+};
+
 const memoryDefaults = {
   // Carbon writes facts by itself after a run; off leaves only explicit writes.
   autoLearn: true,
@@ -491,6 +501,19 @@ export const SettingsSchema = z.object({
       port: z.number().int().min(1024).max(65535).default(4320),
     })
     .default(remoteDefaults),
+  skills: z
+    .object({
+      // Extra folders the user points at; each holds skills or is one skill.
+      paths: z.array(z.string().max(500)).max(20).default([]),
+    })
+    .default(skillsDefaults),
+  watcher: z
+    .object({
+      enabled: z.boolean().default(false),
+      speak: z.boolean().default(false),
+      intervalSec: z.number().int().min(15).max(3600).default(60),
+    })
+    .default(watcherDefaults),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -574,6 +597,8 @@ export const CreateRoutineInput = z.object({
   schedule: RoutineScheduleSchema,
   permission: PermissionModeSchema.default("read-only"),
   enabled: z.boolean().default(true),
+  voice: z.boolean().default(false),
+  announce: z.boolean().default(false),
 });
 export type CreateRoutineInput = z.infer<typeof CreateRoutineInput>;
 
@@ -585,6 +610,10 @@ export interface Routine {
   schedule: RoutineSchedule;
   permission: PermissionMode;
   enabled: boolean;
+  /** Read the result aloud on this machine when the routine finishes. */
+  voice: boolean;
+  /** Raise a notification (Telegram and the system tray) when it finishes. */
+  announce: boolean;
   nextRunAt?: string;
   lastRunAt?: string;
   lastStatus?: string;

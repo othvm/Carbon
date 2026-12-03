@@ -13,6 +13,8 @@ export function systemPrompt(input: {
   memoryIndex?: string;
   /** Bodies of the entries retrieved for this particular message. */
   memory?: string;
+  /** Installed skills as name + one-line description only. */
+  skillsIndex?: string;
   knowledge?: string;
 }): string {
   const shared = [
@@ -66,6 +68,14 @@ export function systemPrompt(input: {
         ]
     : [];
 
+  const skills = input.skillsIndex
+    ? [
+        "SKILLS — installed procedures you can follow. Only the index is here:",
+        input.skillsIndex,
+        "Call skill_open(name) to read a skill before following it; call skill_search(query) when nothing obviously fits. Never claim to have used a skill you did not open.",
+      ].join("\n")
+    : [];
+
   const workspace = [
     `WORKSPACE: ${input.workspaceName}`,
     input.instructions.trim() ? `WORKSPACE INSTRUCTIONS:\n${input.instructions.trim()}` : "",
@@ -107,6 +117,8 @@ export function systemPrompt(input: {
     ...voiceRules,
     "",
     ...workspace,
+    "",
+    ...skills,
     "",
     ...knowledge,
     "",

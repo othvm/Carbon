@@ -1,5 +1,6 @@
 import type { Routine, RoutineSchedule } from "@carbon/protocol";
 import type { Store } from "./db.js";
+import { announceTelegram, speakLocal } from "./notify.js";
 import type { RunEngine } from "./run-engine.js";
 
 const cronField = (text: string, min: number, max: number): number[] => {
@@ -137,6 +138,14 @@ export class RoutineScheduler {
       await done;
       const run = this.store.getRun(runId);
       const status = run?.status ?? "failed";
+      // A routine is just a prompt with permissions; speaking and announcing are
+      // the two extras that turn its result into something you notice.
+      const messages = this.store.listMessages(thread.id).filter((message) => message.role === "assistant");
+      const reply = messages[messages.length - 1]?.content ?? "";
+      if (reply && routine.voice) speakLocal(reply.slice(0, 2000));
+      if (reply && routine.announce) {
+        void announceTelegram(this.store, `Routine "${routine.name}" finished:\n${reply.slice(0, 1200)}`);
+      }
       this.store.updateRoutineRun(routine.id, status, nextRun(routine.schedule).toISOString());
       this.store.audit("routine:run", `${routine.name} → ${status}`, runId);
       return runId;

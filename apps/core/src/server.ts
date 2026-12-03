@@ -41,6 +41,7 @@ import {
   revokeDevices,
   setRemotePassword,
 } from "./remote.js";
+import { installSkill, listSkills, removeSkill, skillsRoot } from "./skills.js";
 import {
   installAutostart,
   isAutostartInstalled,
@@ -57,6 +58,7 @@ import { linkCarbon, mcpManager, type LinkTarget } from "./mcp/manager.js";
 import type { RoutineScheduler } from "./routines.js";
 import { nextRun } from "./routines.js";
 import type { TerminalManager } from "./terminal.js";
+import type { Watcher } from "./watcher.js";
 import { allTools, getTool } from "./tools.js";
 
 function workspaceRootFor(store: Store, workspaceId: string | null): string {
@@ -79,6 +81,7 @@ export interface Deps {
   channels: ChannelManager;
   routines: RoutineScheduler;
   terminals: TerminalManager;
+  watcher: Watcher;
 }
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -116,7 +119,7 @@ function validate<T>(schema: ZodType<T>, input: unknown): T {
 }
 
 export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> {
-  const { store, bus, engine, channels, routines, terminals } = deps;
+  const { store, bus, engine, channels, routines, terminals, watcher } = deps;
   const startedAt = Date.now();
 
   return createServer(async (req, res) => {
@@ -507,6 +510,32 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         // Turning remote control on or off moves the LAN listener with it.
         applyRemoteServer(store, engine);
         json(res, 200, settings);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/watcher") {
+        json(res, 200, watcher.status());
+        return;
+      }
+
+      /* ---------------------------- skills ---------------------------- */
+      if (pathname === "/api/skills" && req.method === "GET") {
+        json(res, 200, { skills: await listSkills(), root: skillsRoot() });
+        return;
+      }
+      if (pathname === "/api/skills" && req.method === "POST") {
+        const input = (await body(req)) as { source?: string };
+        const skill = await installSkill(String(input.source ?? ""));
+        store.audit("skills:install", skill.name);
+        json(res, 201, skill);
+        return;
+      }
+      const skillMatch = pathname.match(/^\/api\/skills\/([^/]+)$/);
+      if (skillMatch && req.method === "DELETE") {
+        const name = decodeURIComponent(skillMatch[1]!);
+        const removed = await removeSkill(name);
+        store.audit("skills:remove", name);
+        json(res, removed ? 200 : 404, removed ? { ok: true } : { error: "skill not found" });
         return;
       }
 

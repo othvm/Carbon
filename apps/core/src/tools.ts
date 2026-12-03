@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ToolDefinition } from "./providers/types.js";
+import { htmlToText } from "./extract.js";
+import { openSkill, searchSkills } from "./skills.js";
 
 export type ToolRisk = "read" | "write" | "exec";
 
@@ -139,6 +141,42 @@ export const TOOLS: ToolSpec[] = [
     },
   },
   {
+    name: "skill_search",
+    description:
+      "Find an installed skill by what it does. The prompt lists names only; this returns matching names and descriptions.",
+    risk: "read",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "number", description: "Default 6" },
+      },
+      required: ["query"],
+    },
+    async execute(args) {
+      const skills = await searchSkills(String(args.query ?? ""), Math.min(Math.max(Number(args.limit ?? 6), 1), 12));
+      if (skills.length === 0) return "No installed skill matched that.";
+      return skills
+        .map((skill) => `- ${skill.name} — ${skill.description}${skill.tags.length ? ` [${skill.tags.join(", ")}]` : ""}`)
+        .join("\n");
+    },
+  },
+  {
+    name: "skill_open",
+    description: "Read one skill's SKILL.md in full so you can follow it.",
+    risk: "read",
+    parameters: {
+      type: "object",
+      properties: { name: { type: "string" } },
+      required: ["name"],
+    },
+    async execute(args) {
+      const found = await openSkill(String(args.name ?? ""));
+      if (!found) return `No skill named "${String(args.name ?? "")}" is installed.`;
+      return found.body.slice(0, 20_000);
+    },
+  },
+  {
     name: "memory_read",
     description: "Read one memory entry in full by its id.",
     risk: "read",
@@ -188,6 +226,46 @@ export const TOOLS: ToolSpec[] = [
     },
     async execute(args) {
       return bridge().forget(String(args.id ?? ""));
+    },
+  },
+  {
+    name: "web_read",
+    description:
+      "Read a web page the way a person would: title, readable text and the labelled links on it. Use it to understand a page before deciding the next step; clicking and typing need a browser MCP server.",
+    risk: "read",
+    parameters: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "http(s) URL" },
+        maxChars: { type: "number", description: "Default 8000" },
+      },
+      required: ["url"],
+    },
+    async execute(args) {
+      const raw = String(args.url ?? "").trim();
+      if (!/^https?:\/\//i.test(raw)) throw new Error("Only http(s) URLs can be read");
+      const response = await fetch(raw, {
+        headers: { "user-agent": "Carbon/0.1 (+page reader)", accept: "text/html,text/plain;q=0.9" },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) throw new Error(`${raw} → HTTP ${response.status}`);
+      const body = (await response.text()).slice(0, 1_500_000);
+      const contentType = response.headers.get("content-type") ?? "";
+      const parsed = contentType.includes("html") ? htmlToText(body) : { title: "", text: body };
+      const max = Math.min(Math.max(Number(args.maxChars ?? 8000), 500), 20_000);
+      const links = contentType.includes("html")
+        ? [...body.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]{0,120}?)<\/a>/gi)]
+            .map((match) => ({
+              href: new URL(match[1]!, raw).toString(),
+              label: match[2]!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+            }))
+            .filter((link) => link.label && /^https?:/i.test(link.href))
+            .slice(0, 40)
+        : [];
+      const linkText = links.length
+        ? `\n\nLINKS\n${links.map((link) => `- ${link.label} → ${link.href}`).join("\n")}`
+        : "";
+      return `TITLE: ${parsed.title || "(none)"}\nURL: ${raw}\n\n${parsed.text.slice(0, max)}${linkText}`;
     },
   },
   {

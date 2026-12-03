@@ -12,7 +12,7 @@ import {
   ToggleSwitch,
 } from "@carbon/ui";
 import QRCode from "qrcode";
-import { apiClient, type RemoteStatus, type ServiceStatus } from "../api";
+import { apiClient, type RemoteStatus, type ServiceStatus, type SignalView } from "../api";
 import { BrainPanel, McpPanel, ServicesPanel } from "../components/Connections";
 import { KeyRows } from "../components/KeyRows";
 import { useApp } from "../store";
@@ -157,6 +157,45 @@ function ChannelBlock({
       </div>
       {open ? <div className="channel-body">{children}</div> : null}
     </div>
+  );
+}
+
+/** What the watcher recorded, plus the two switches that decide whether it runs
+ *  and whether it may speak first. */
+function WatcherPanel() {
+  const { t } = useI18n();
+  const settings = useApp((s) => s.settings);
+  const patchSettings = useApp((s) => s.patchSettings);
+  const [signals, setSignals] = useState<SignalView[]>([]);
+
+  useEffect(() => {
+    void apiClient.watcher().then((result) => setSignals(result.signals)).catch(() => setSignals([]));
+  }, [settings?.watcher.enabled]);
+
+  return (
+    <>
+      <Row label={t("watcherEnable")} detail={t("watcherEnableHint")}>
+        <ToggleSwitch
+          label={t("watcherEnable")}
+          checked={settings?.watcher.enabled ?? false}
+          onChange={(enabled) => void patchSettings({ watcher: { enabled } })}
+        />
+      </Row>
+      <Row label={t("watcherSpeak")} detail={t("watcherSpeakHint")}>
+        <ToggleSwitch
+          label={t("watcherSpeak")}
+          checked={settings?.watcher.speak ?? false}
+          onChange={(speak) => void patchSettings({ watcher: { speak } })}
+        />
+      </Row>
+      {signals.length === 0 ? <p className="hint">{t("watcherEmpty")}</p> : null}
+      {signals.slice(0, 8).map((signal) => (
+        <p key={signal.id} className="hint">
+          <span className="badge">{signal.severity}</span> {signal.note || signal.key} ·{" "}
+          {signal.createdAt.slice(5, 16).replace("T", " ")}
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -1147,6 +1186,10 @@ export function Settings() {
               </GlassButton>
             </div>
           </ChannelBlock>
+        </Group>
+
+        <Group collapsible title={t("watcherSection")}>
+          <WatcherPanel />
         </Group>
 
         <Group collapsible title={t("remoteSection")}>

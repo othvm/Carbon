@@ -13,8 +13,10 @@ import { RoutineScheduler } from "./routines.js";
 import { applyRemoteServer, stopRemoteServer } from "./remote.js";
 import { acquireLock, releaseLock } from "./service.js";
 import { createCarbonServer } from "./server.js";
+import { configureSkills } from "./skills.js";
 import { setMemoryBridge } from "./tools.js";
 import { TerminalManager } from "./terminal.js";
+import { Watcher } from "./watcher.js";
 import { ensureVoiceServer } from "./voice-server.js";
 
 // A login-started core owns the data directory; a second one exits without noise so
@@ -30,7 +32,7 @@ if (config.background) {
 }
 
 const store = new Store(config.dbFile);
-// Memory tools read and write the database directly; the bridge keeps tools.ts free
+// Skill folders come from Settings, so the scan follows the saved value.\nconfigureSkills(() => store.getSettings());\n\n// Memory tools read and write the database directly; the bridge keeps tools.ts free
 // of a Store reference and of the module cycle that would come with one.
 setMemoryBridge({
   resolveWorkspace(root) {
@@ -72,8 +74,9 @@ const engine = new RunEngine(store, bus);
 const channels = new ChannelManager(store, engine);
 const routines = new RoutineScheduler(store, engine);
 const terminals = new TerminalManager();
+const watcher = new Watcher(store);
 
-const server = createCarbonServer({ store, bus, engine, channels, routines, terminals });
+const server = createCarbonServer({ store, bus, engine, channels, routines, terminals, watcher });
 
 server.listen(config.port, config.host, () => {
   writeRuntime({ port: config.port, token: config.token, pid: process.pid });
@@ -91,6 +94,7 @@ server.listen(config.port, config.host, () => {
 });
 
 routines.start();
+watcher.start();
 void channels.startAll();
 // The phone listener is a separate server, on only while the setting is on.
 applyRemoteServer(store, engine);
@@ -120,6 +124,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   console.log(`[carbon-core] shutting down (${signal})`);
   routines.stop();
+  watcher.stop();
   stopRemoteServer();
   releaseLock();
   terminals.closeAll();

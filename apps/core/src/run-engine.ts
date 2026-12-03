@@ -15,6 +15,7 @@ import {
 } from "./providers/index.js";
 import { ingestAttachments, knowledgeBlock, retrieveKnowledge } from "./knowledge.js";
 import { learnFromRun, memoryBlock, memoryIndexBlock, retrieveMemories } from "./memory.js";
+import { skillIndex } from "./skills.js";
 import { buildUsage } from "./pricing.js";
 import { getTool, toolDefinitions, type ToolRisk } from "./tools.js";
 
@@ -199,6 +200,9 @@ export class RunEngine {
       retrieveMemories(this.store, ctx.workspaceId, ctx.text, settings.memory.retrieve),
     );
 
+    // Names and one-line descriptions only: the body is a tool call away.
+    const skillsIndex = await skillIndex(40);
+
     const messages: ChatMessage[] = [
       {
         role: "system",
@@ -212,6 +216,7 @@ export class RunEngine {
           commands: ctx.commands,
           memoryIndex,
           memory,
+          skillsIndex,
           knowledge,
         }),
       },
