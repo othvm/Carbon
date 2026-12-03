@@ -1,4 +1,5 @@
 import { readFileSync, rmSync } from "node:fs";
+import path from "node:path";
 import { Bus } from "./bus.js";
 import { refreshCapabilities } from "./capabilities.js";
 import { ChannelManager } from "./channels.js";
@@ -7,12 +8,49 @@ import { Store } from "./db.js";
 import { RunEngine } from "./run-engine.js";
 import { mcpManager } from "./mcp/manager.js";
 import { ensureOllama } from "./ollama-runtime.js";
+import { memorySearchText, rememberFact } from "./memory.js";
 import { RoutineScheduler } from "./routines.js";
 import { createCarbonServer } from "./server.js";
+import { setMemoryBridge } from "./tools.js";
 import { TerminalManager } from "./terminal.js";
 import { ensureVoiceServer } from "./voice-server.js";
 
 const store = new Store(config.dbFile);
+
+// Memory tools read and write the database directly; the bridge keeps tools.ts free
+// of a Store reference and of the module cycle that would come with one.
+setMemoryBridge({
+  resolveWorkspace(root) {
+    const target = path.resolve(root);
+    const match = store
+      .listWorkspaces()
+      .find((workspace) => path.resolve(workspace.path) === target);
+    return match?.id ?? store.listWorkspaces()[0]?.id ?? "";
+  },
+  write(input) {
+    const result = rememberFact(store, input);
+    if (!result.row) return "Nothing to remember: the content was empty.";
+    return result.created
+      ? `Remembered "${result.row.title}" (${result.row.id}).`
+      : `Already remembered as "${result.row.title}" (${result.row.id}); nothing was added.`;
+  },
+  search(query, limit) {
+    const workspaceId = store.listWorkspaces()[0]?.id ?? "";
+    return memorySearchText(store, workspaceId, query, limit);
+  },
+  read(id) {
+    const row = store.getMemoryRow(id);
+    if (!row) return `No memory with id ${id}.`;
+    return `[${row.id}] ${row.title}\n${row.content}\n(tags: ${row.tags.join(", ") || "none"}; why: ${row.why || "unknown"})`;
+  },
+  update(id, patch) {
+    const row = store.updateMemoryRow(id, patch);
+    return row ? `Updated "${row.title}" (${row.id}).` : `No memory with id ${id}.`;
+  },
+  forget(id) {
+    return store.deleteMemoryRow(id) ? `Forgot memory ${id}.` : `No memory with id ${id}.`;
+  },
+});
 // Nothing is streaming yet, so any live run in the database belongs to a dead process.
 const interrupted = store.failInterruptedRuns();
 if (interrupted > 0) console.log(`[carbon-core] closed ${interrupted} run(s) interrupted by a restart`);

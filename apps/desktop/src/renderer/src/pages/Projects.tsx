@@ -1,15 +1,9 @@
 import { useEffect, useState } from "react";
-import type { Mode, PermissionMode, Workspace } from "@carbon/protocol";
+import type { Memory, Mode, PermissionMode, Workspace } from "@carbon/protocol";
 import { GlassButton, Icon, PrismSelect, Sheet } from "@carbon/ui";
 import { apiClient } from "../api";
 import { useApp } from "../store";
 import { useI18n } from "../i18n";
-
-interface MemoryRow {
-  id: string;
-  content: string;
-  workspace_id?: string | null;
-}
 
 export function Projects() {
   const { t } = useI18n();
@@ -19,7 +13,7 @@ export function Projects() {
   const refresh = useApp((s) => s.refresh);
   const newThread = useApp((s) => s.newThread);
   const patchWorkspace = useApp((s) => s.patchWorkspace);
-  const [memories, setMemories] = useState<MemoryRow[]>([]);
+  const [memories, setMemories] = useState<Memory[]>([]);
   const [memoryDraft, setMemoryDraft] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
   const [editing, setEditing] = useState<Workspace | null>(null);
@@ -36,7 +30,7 @@ export function Projects() {
   });
 
   useEffect(() => {
-    void apiClient.memories().then((rows) => setMemories(rows as unknown as MemoryRow[])).catch(() => setMemories([]));
+    void apiClient.memories().then(setMemories).catch(() => setMemories([]));
   }, []);
 
   const permissions: Array<{ value: PermissionMode; label: string }> = [
@@ -112,8 +106,7 @@ export function Projects() {
     const content = (memoryDraft[workspace.id] ?? "").trim();
     if (!content) return;
     await apiClient.addMemory({ workspaceId: workspace.id, content });
-    const rows = (await apiClient.memories()) as unknown as MemoryRow[];
-    setMemories(rows);
+    setMemories(await apiClient.memories());
     setMemoryDraft((current) => ({ ...current, [workspace.id]: "" }));
   };
 
@@ -131,7 +124,7 @@ export function Projects() {
         {workspaces.map((workspace) => {
           const items = threads.filter((thread) => thread.workspaceId === workspace.id);
           const isOpen = expanded === workspace.id;
-          const projectMemories = memories.filter((memory) => memory.workspace_id === workspace.id);
+          const projectMemories = memories.filter((memory) => memory.workspaceId === workspace.id);
           return (
             <div className={`project-block ${isOpen ? "is-open" : ""}`} key={workspace.id}>
               <div className="project-block-head">

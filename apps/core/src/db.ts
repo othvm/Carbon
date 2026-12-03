@@ -164,6 +164,49 @@ function toRoutine(r: Row): Routine {
   };
 }
 
+export interface MemoryRow {
+  id: string;
+  scope: string;
+  workspaceId?: string;
+  threadId?: string;
+  title: string;
+  content: string;
+  tags: string[];
+  why: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A memory's title is its handle in the prompt index, so a missing one is derived
+ *  from the first line instead of leaving an unnamed row. */
+export function deriveMemoryTitle(content: string): string {
+  const firstLine = content.trim().split(/\r?\n/)[0] ?? "";
+  const clipped = firstLine.length > 80 ? `${firstLine.slice(0, 77)}…` : firstLine;
+  return clipped || "Untitled memory";
+}
+
+function toMemory(r: Row): MemoryRow {
+  let tags: string[] = [];
+  try {
+    const parsed = JSON.parse(str(r.tags, "[]"));
+    if (Array.isArray(parsed)) tags = parsed.filter((tag): tag is string => typeof tag === "string");
+  } catch {
+    tags = [];
+  }
+  return {
+    id: str(r.id),
+    scope: str(r.scope, "global"),
+    ...(r.workspace_id ? { workspaceId: str(r.workspace_id) } : {}),
+    ...(r.thread_id ? { threadId: str(r.thread_id) } : {}),
+    title: str(r.title) || deriveMemoryTitle(str(r.content)),
+    content: str(r.content),
+    tags,
+    why: str(r.why),
+    createdAt: str(r.created_at),
+    updatedAt: str(r.updated_at, str(r.created_at)),
+  };
+}
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
@@ -314,6 +357,22 @@ export class Store {
     } catch {
       /* already migrated */
     }
+    // Memory grew from a flat list of notes into titled entries with tags and a
+    // reason, so an older database gains the columns instead of being rebuilt.
+    for (const column of [
+      "title TEXT NOT NULL DEFAULT ''",
+      "tags TEXT NOT NULL DEFAULT '[]'",
+      "why TEXT NOT NULL DEFAULT ''",
+      "updated_at TEXT",
+    ]) {
+      try {
+        this.db.exec(`ALTER TABLE memories ADD COLUMN ${column}`);
+      } catch {
+        /* already migrated */
+      }
+    }
+    this.db.exec("UPDATE memories SET title = substr(content, 1, 80) WHERE title = ''");
+    this.db.exec("UPDATE memories SET updated_at = created_at WHERE updated_at IS NULL");
 
     const count = this.db.prepare("SELECT COUNT(*) AS c FROM workspaces").get() as Row;
     if (num(count.c) === 0) {
@@ -939,22 +998,106 @@ export class Store {
 
   /* ---------------- misc ---------------- */
 
-  addMemory(input: { scope: string; content: string; workspaceId?: string; threadId?: string; source?: string }): void {
+  /* ---------------- memory ---------------- */
+
+  listMemoryRows(limit = 500): MemoryRow[] {
+    return (this.db.prepare("SELECT * FROM memories ORDER BY updated_at DESC LIMIT ?").all(limit) as Row[]).map(
+      toMemory,
+    );
+  }
+
+  listMemoryRowsForWorkspace(workspaceId: string, limit = 500): MemoryRow[] {
+    return (
+      this.db
+        .prepare(
+          "SELECT * FROM memories WHERE scope = 'global' OR workspace_id = ? ORDER BY updated_at DESC LIMIT ?",
+        )
+        .all(workspaceId, limit) as Row[]
+    ).map(toMemory);
+  }
+
+  getMemoryRow(id: string): MemoryRow | undefined {
+    const row = this.db.prepare("SELECT * FROM memories WHERE id = ?").get(id) as Row | undefined;
+    return row ? toMemory(row) : undefined;
+  }
+
+  createMemoryRow(input: {
+    scope?: string;
+    workspaceId?: string;
+    threadId?: string;
+    title?: string;
+    content: string;
+    tags?: string[];
+    why?: string;
+    source?: string;
+  }): MemoryRow {
+    const id = ulid();
+    const now = iso();
+    const content = input.content.trim();
+    const title = (input.title ?? "").trim() || deriveMemoryTitle(content);
     this.db
-      .prepare("INSERT INTO memories (id,scope,workspace_id,thread_id,content,source,created_at) VALUES (?,?,?,?,?,?,?)")
-      .run(ulid(), input.scope, input.workspaceId ?? null, input.threadId ?? null, input.content, input.source ?? null, iso());
+      .prepare(
+        "INSERT INTO memories (id,scope,workspace_id,thread_id,title,content,tags,why,source,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      )
+      .run(
+        id,
+        input.scope ?? (input.workspaceId ? "workspace" : "global"),
+        input.workspaceId ?? null,
+        input.threadId ?? null,
+        title.slice(0, 120),
+        content,
+        JSON.stringify(input.tags ?? []),
+        input.why ?? input.source ?? "",
+        input.source ?? null,
+        now,
+        now,
+      );
+    return this.getMemoryRow(id)!;
   }
 
-  listMemories(limit = 100): Array<Record<string, unknown>> {
-    return this.db.prepare("SELECT * FROM memories ORDER BY created_at DESC LIMIT ?").all(limit) as Array<
-      Record<string, unknown>
-    >;
+  updateMemoryRow(
+    id: string,
+    patch: { title?: string; content?: string; tags?: string[]; why?: string },
+  ): MemoryRow | undefined {
+    const current = this.getMemoryRow(id);
+    if (!current) return undefined;
+    const content = patch.content?.trim() || current.content;
+    const title = patch.title?.trim() || (patch.content ? deriveMemoryTitle(content) : current.title);
+    this.db
+      .prepare("UPDATE memories SET title=?, content=?, tags=?, why=?, updated_at=? WHERE id=?")
+      .run(
+        title.slice(0, 120),
+        content,
+        JSON.stringify(patch.tags ?? current.tags),
+        patch.why ?? current.why,
+        iso(),
+        id,
+      );
+    return this.getMemoryRow(id);
   }
 
-  listMemoriesForWorkspace(workspaceId: string, limit = 50): Array<Record<string, unknown>> {
-    return this.db
-      .prepare("SELECT * FROM memories WHERE workspace_id = ? OR workspace_id IS NULL ORDER BY created_at DESC LIMIT ?")
-      .all(workspaceId, limit) as Array<Record<string, unknown>>;
+  deleteMemoryRow(id: string): boolean {
+    const result = this.db.prepare("DELETE FROM memories WHERE id = ?").run(id);
+    return Number(result.changes ?? 0) > 0;
+  }
+
+  clearMemoryRows(workspaceId?: string): number {
+    const result = workspaceId
+      ? this.db.prepare("DELETE FROM memories WHERE workspace_id = ?").run(workspaceId)
+      : this.db.prepare("DELETE FROM memories").run();
+    return Number(result.changes ?? 0);
+  }
+
+  addMemory(input: { scope: string; content: string; workspaceId?: string; threadId?: string; source?: string }): void {
+    this.createMemoryRow(input);
+  }
+
+  listMemories(limit = 100): MemoryRow[] {
+    return this.listMemoryRows(limit);
+  }
+
+  listMemoriesForWorkspace(workspaceId: string, limit = 50): MemoryRow[] {
+    return this.listMemoryRowsForWorkspace(workspaceId, limit);
   }
 
   knowledgeDocHash(workspaceId: string, source: string): string | undefined {

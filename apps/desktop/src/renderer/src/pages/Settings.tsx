@@ -159,6 +159,118 @@ function ChannelBlock({
   );
 }
 
+/** Memory is an index plus retrieval, so this panel shows what Carbon knows and lets
+ *  the user add or delete a fact without going through a conversation. */
+function MemoryPanel() {
+  const { t } = useI18n();
+  const workspaceId = useApp((s) => s.workspaces[0]?.id);
+  const settings = useApp((s) => s.settings);
+  const patchSettings = useApp((s) => s.patchSettings);
+  const setToast = useApp((s) => s.setToast);
+  const [rows, setRows] = useState<Array<{ id: string; title: string; content: string }>>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [retrieve, setRetrieve] = useState(settings?.memory.retrieve ?? 5);
+
+  useEffect(() => {
+    if (settings) setRetrieve(settings.memory.retrieve);
+  }, [settings?.memory.retrieve]);
+
+  const load = (): void => {
+    void apiClient
+      .memories(workspaceId)
+      .then((items) => setRows(items))
+      .catch(() => setRows([]));
+  };
+
+  useEffect(load, [workspaceId]);
+
+  const add = async (): Promise<void> => {
+    const content = draft.trim();
+    if (!content || busy) return;
+    setBusy(true);
+    try {
+      await apiClient.addMemory({ workspaceId, content });
+      setDraft("");
+      load();
+      setToast(t("memorySaved"));
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (id: string): Promise<void> => {
+    try {
+      await apiClient.deleteMemory(id);
+      load();
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  return (
+    <>
+      <Row label={t("memoryAutoLearn")} detail={t("memoryAutoLearnHint")}>
+        <ToggleSwitch
+          label={t("memoryAutoLearn")}
+          checked={settings?.memory.autoLearn ?? true}
+          onChange={(autoLearn) => void patchSettings({ memory: { autoLearn } })}
+        />
+      </Row>
+      <Row label={t("memoryRetrieve")} detail={t("memoryRetrieveHint")}>
+        <RangeInput
+          value={retrieve}
+          min={0}
+          max={12}
+          step={1}
+          onChange={setRetrieve}
+          onCommit={() => void patchSettings({ memory: { retrieve } })}
+        />
+      </Row>
+      <div className="field">
+        <label>{t("memoryTitle")}</label>
+        <div className="project-memory-add">
+          <input
+            className="text-input"
+            value={draft}
+            placeholder={t("memoryPlaceholder")}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void add();
+              }
+            }}
+          />
+          <GlassButton variant="primary" onClick={() => void add()} disabled={busy || !draft.trim()}>
+            {t("add")}
+          </GlassButton>
+        </div>
+      </div>
+      {rows.length === 0 ? <p className="hint">{t("memoryEmptyAll")}</p> : null}
+      {rows.map((row) => (
+        <div className="row" key={row.id}>
+          <span className="row-main">
+            <span className="row-label">{row.title}</span>
+            <span className="row-detail">{row.content}</span>
+          </span>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void remove(row.id)}
+            title={t("delete")}
+            aria-label={t("delete")}
+          >
+            <Icon name="trash" size={14} />
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function Settings() {
   const { t } = useI18n();
   const settings = useApp((s) => s.settings);
@@ -868,6 +980,9 @@ export function Settings() {
           </ChannelBlock>
         </Group>
 
+        <Group collapsible title={t("memorySection")}>
+          <MemoryPanel />
+        </Group>
       </GroupedList>
     </div>
   );

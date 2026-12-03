@@ -12,6 +12,7 @@ import type {
   SearchHit,
   SendMessageInput,
   EngineStatus,
+  Memory,
   Settings,
   Thread,
   UpsertChannelInput,
@@ -192,7 +193,23 @@ export const apiClient = {
   search: (q: string) => api<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}`),
   tools: () => api<Array<{ name: string; description: string; risk: string }>>("/api/tools"),
   library: () => api<Array<Record<string, unknown>>>("/api/library"),
-  memories: () => api<Array<Record<string, unknown>>>("/api/memories"),
+  memories: (workspaceId?: string) =>
+    api<Memory[]>(`/api/memories${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`),
+  searchMemories: (workspaceId: string, query: string) =>
+    api<Memory[]>(
+      `/api/memories?workspaceId=${encodeURIComponent(workspaceId)}&q=${encodeURIComponent(query)}`,
+    ),
+  patchMemory: (id: string, input: { title?: string; content?: string; tags?: string[]; why?: string }) =>
+    api<Memory>(`/api/memories/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+  deleteMemory: (id: string) =>
+    api<{ ok: boolean }>(`/api/memories/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  clearMemories: (workspaceId: string) =>
+    api<{ ok: boolean; removed: number }>(`/api/memories?workspaceId=${encodeURIComponent(workspaceId)}`, {
+      method: "DELETE",
+    }),
   brain: () => api<BrainResponse>("/api/brain"),
   patchBrain: (
     providers: Array<{
@@ -259,8 +276,13 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify({ target }),
     }),
-  addMemory: (input: { workspaceId?: string; content: string }) =>
-    api<{ ok: boolean }>("/api/memories", { method: "POST", body: JSON.stringify(input) }),
+  addMemory: (input: {
+    workspaceId?: string;
+    content: string;
+    title?: string;
+    tags?: string[];
+    why?: string;
+  }) => api<Memory>("/api/memories", { method: "POST", body: JSON.stringify(input) }),
   runs: () => api<Bootstrap>("/api/bootstrap").then((b) => b.runs),
   workspaces: () => api<Workspace[]>("/api/workspaces"),
   createWorkspace: (input: {

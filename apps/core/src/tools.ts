@@ -94,6 +94,103 @@ export const TOOLS: ToolSpec[] = [
     },
   },
   {
+    name: "memory_write",
+    description:
+      'Save a durable fact about the user, their projects or their preferences. Use it immediately when they say "remember that…". Never store secrets or passwords.',
+    risk: "read",
+    parameters: {
+      type: "object",
+      properties: {
+        content: { type: "string", description: "The fact, one or two sentences in English" },
+        title: { type: "string", description: "Short handle shown in the memory index" },
+        tags: { type: "array", items: { type: "string" }, description: "Up to four short tags" },
+        why: { type: "string", description: "Where this came from: a message, file or tool" },
+      },
+      required: ["content"],
+    },
+    async execute(args, root) {
+      const tags = Array.isArray(args.tags)
+        ? args.tags.filter((tag): tag is string => typeof tag === "string").slice(0, 4)
+        : [];
+      return bridge().write({
+        content: String(args.content ?? ""),
+        ...(typeof args.title === "string" ? { title: args.title } : {}),
+        tags,
+        ...(typeof args.why === "string" ? { why: args.why } : {}),
+        workspaceId: bridge().resolveWorkspace(root),
+      });
+    },
+  },
+  {
+    name: "memory_search",
+    description:
+      "Search everything Carbon remembers about the user and their work. The prompt lists titles only; use this to read the matching entries.",
+    risk: "read",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "What to look for" },
+        limit: { type: "number", description: "Default 5" },
+      },
+      required: ["query"],
+    },
+    async execute(args) {
+      return bridge().search(String(args.query ?? ""), Math.min(Math.max(Number(args.limit ?? 5), 1), 12));
+    },
+  },
+  {
+    name: "memory_read",
+    description: "Read one memory entry in full by its id.",
+    risk: "read",
+    parameters: {
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+    },
+    async execute(args) {
+      return bridge().read(String(args.id ?? ""));
+    },
+  },
+  {
+    name: "memory_update",
+    description: "Correct or extend an existing memory entry instead of adding a duplicate.",
+    risk: "write",
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        title: { type: "string" },
+        content: { type: "string" },
+        tags: { type: "array", items: { type: "string" } },
+        why: { type: "string" },
+      },
+      required: ["id"],
+    },
+    async execute(args) {
+      return bridge().update(String(args.id ?? ""), {
+        ...(typeof args.title === "string" ? { title: args.title } : {}),
+        ...(typeof args.content === "string" ? { content: args.content } : {}),
+        ...(Array.isArray(args.tags)
+          ? { tags: args.tags.filter((tag): tag is string => typeof tag === "string") }
+          : {}),
+        ...(typeof args.why === "string" ? { why: args.why } : {}),
+      });
+    },
+  },
+  {
+    name: "memory_forget",
+    description: "Delete a memory entry the user asked to forget.",
+    risk: "write",
+    parameters: {
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+    },
+    async execute(args) {
+      return bridge().forget(String(args.id ?? ""));
+    },
+  },
+  {
     name: "shell_run",
     description: "Run a shell command in the workspace and return stdout/stderr (60s limit).",
     risk: "exec",
@@ -139,6 +236,34 @@ export const TOOLS: ToolSpec[] = [
     },
   },
 ];
+
+/** The memory store lives in the database, outside the filesystem, so the tools reach
+ *  it through this bridge instead of touching a file. It is wired once at startup. */
+export interface MemoryBridge {
+  resolveWorkspace(root: string): string;
+  write(input: {
+    content: string;
+    title?: string;
+    tags?: string[];
+    why?: string;
+    workspaceId?: string;
+  }): string;
+  search(query: string, limit: number): string;
+  read(id: string): string;
+  update(id: string, patch: { title?: string; content?: string; tags?: string[]; why?: string }): string;
+  forget(id: string): string;
+}
+
+let memoryBridge: MemoryBridge | null = null;
+
+export function setMemoryBridge(bridge: MemoryBridge | null): void {
+  memoryBridge = bridge;
+}
+
+const bridge = (): MemoryBridge => {
+  if (!memoryBridge) throw new Error("Memory is not available in this process");
+  return memoryBridge;
+};
 
 /** Tools registered at runtime: API integrations and connected MCP servers. */
 let dynamicTools: ToolSpec[] = [];

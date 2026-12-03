@@ -400,6 +400,13 @@ const voiceDefaults = {
 
 const channelDefaults = { defaultWorkspaceId: "" };
 
+const memoryDefaults = {
+  // Carbon writes facts by itself after a run; off leaves only explicit writes.
+  autoLearn: true,
+  // How many retrieved entries may enter one prompt. The index stays titles-only.
+  retrieve: 5,
+};
+
 export const SettingsSchema = z.object({
   appearance: z
     .object({
@@ -469,8 +476,52 @@ export const SettingsSchema = z.object({
       defaultWorkspaceId: z.string().default(""),
     })
     .default(channelDefaults),
+  memory: z
+    .object({
+      autoLearn: z.boolean().default(true),
+      retrieve: z.number().min(0).max(12).default(5),
+    })
+    .default(memoryDefaults),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
+
+export const MemoryScopeSchema = z.enum(["global", "workspace", "thread"]);
+export type MemoryScope = z.infer<typeof MemoryScopeSchema>;
+
+/** One durable fact Carbon keeps between conversations. The index in the prompt
+ *  carries only id and title; the body is read on demand. */
+export const MemorySchema = z.object({
+  id: z.string(),
+  scope: MemoryScopeSchema,
+  workspaceId: z.string().optional(),
+  threadId: z.string().optional(),
+  title: z.string(),
+  content: z.string(),
+  tags: z.array(z.string()),
+  /** Why it is remembered: the message, file or tool that taught it. */
+  why: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Memory = z.infer<typeof MemorySchema>;
+
+export const CreateMemoryInput = z.object({
+  workspaceId: z.string().optional(),
+  threadId: z.string().optional(),
+  title: z.string().max(120).default(""),
+  content: z.string().min(1).max(8000),
+  tags: z.array(z.string().max(40)).max(12).default([]),
+  why: z.string().max(300).default(""),
+});
+export type CreateMemoryInput = z.infer<typeof CreateMemoryInput>;
+
+export const PatchMemoryInput = z.object({
+  title: z.string().max(120).optional(),
+  content: z.string().min(1).max(8000).optional(),
+  tags: z.array(z.string().max(40)).max(12).optional(),
+  why: z.string().max(300).optional(),
+});
+export type PatchMemoryInput = z.infer<typeof PatchMemoryInput>;
 
 export const ChannelSchema = z.object({
   id: z.string(),

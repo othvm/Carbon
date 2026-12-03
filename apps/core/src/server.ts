@@ -4,11 +4,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import {
   ApproveInput,
+  CreateMemoryInput,
   CreateRoutineInput,
   CreateThreadInput,
   CreateWorkspaceInput,
   PatchThreadInput,
   PatchWorkspaceInput,
+  PatchMemoryInput,
   SendMessageInput,
   UpsertChannelInput,
   type RunEvent,
@@ -30,6 +32,7 @@ import type { ChannelManager } from "./channels.js";
 import { config } from "./config.js";
 import type { Store } from "./db.js";
 import { ingestUrl } from "./knowledge.js";
+import { rememberFact, retrieveMemories } from "./memory.js";
 import { engineStatus, listCloudModels } from "./providers/index.js";
 import type { RunEngine } from "./run-engine.js";
 import { probeService } from "./integrations.js";
@@ -843,22 +846,55 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         return;
       }
 
-      if (req.method === "GET" && pathname === "/api/memories") {
-        json(res, 200, store.listMemories());
-        return;
+      if (pathname === "/api/memories") {
+        const workspaceId = url.searchParams.get("workspaceId") || store.listWorkspaces()[0]?.id || "";
+        if (req.method === "GET") {
+          const query = (url.searchParams.get("q") ?? "").trim();
+          if (query) {
+            const hits = retrieveMemories(store, workspaceId, query, Number(url.searchParams.get("limit") ?? 8));
+            json(res, 200, hits.map((hit) => ({ ...hit.row, score: hit.score })));
+            return;
+          }
+          json(res, 200, store.listMemoryRowsForWorkspace(workspaceId, 500));
+          return;
+        }
+        if (req.method === "POST") {
+          const parsed = CreateMemoryInput.safeParse(await body(req));
+          if (!parsed.success) throw new Error("A memory needs content of at least one character");
+          const input = parsed.data;
+          const result = rememberFact(store, {
+            ...input,
+            workspaceId: input.workspaceId || workspaceId,
+            why: input.why || "Added by the user",
+          });
+          store.audit("memory:write", result.row?.title ?? input.content.slice(0, 120));
+          json(res, 201, result.row ?? { ok: false });
+          return;
+        }
+        if (req.method === "DELETE") {
+          json(res, 200, { ok: true, removed: store.clearMemoryRows(workspaceId) });
+          return;
+        }
       }
-      if (req.method === "POST" && pathname === "/api/memories") {
-        const input = (await body(req)) as { workspaceId?: string; content?: string };
-        const content = (input.content ?? "").trim();
-        if (!content) throw new Error("Memory is empty");
-        store.addMemory({
-          scope: input.workspaceId ? "workspace" : "global",
-          workspaceId: input.workspaceId,
-          content: content.slice(0, 8000),
-          source: "manual",
-        });
-        json(res, 201, { ok: true });
-        return;
+      const memoryMatch = pathname.match(/^\/api\/memories\/([^/]+)$/);
+      if (memoryMatch) {
+        const id = decodeURIComponent(memoryMatch[1]!);
+        if (req.method === "PATCH") {
+          const parsed = PatchMemoryInput.safeParse(await body(req));
+          if (!parsed.success) throw new Error("Nothing valid to update");
+          const row = store.updateMemoryRow(id, parsed.data);
+          if (!row) {
+            json(res, 404, { error: "memory not found" });
+            return;
+          }
+          store.audit("memory:update", row.title);
+          json(res, 200, row);
+          return;
+        }
+        if (req.method === "DELETE") {
+          json(res, 200, { ok: store.deleteMemoryRow(id) });
+          return;
+        }
       }
 
       json(res, 404, { error: "not found" });

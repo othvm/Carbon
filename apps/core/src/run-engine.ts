@@ -14,6 +14,7 @@ import {
   type ToolCall,
 } from "./providers/index.js";
 import { ingestAttachments, knowledgeBlock, retrieveKnowledge } from "./knowledge.js";
+import { learnFromRun, memoryBlock, memoryIndexBlock, retrieveMemories } from "./memory.js";
 import { buildUsage } from "./pricing.js";
 import { getTool, toolDefinitions, type ToolRisk } from "./tools.js";
 
@@ -191,10 +192,12 @@ export class RunEngine {
             : `${m.content.slice(0, 3000)}\n…[trimmed]`,
       }));
 
-    const memory = this.store
-      .listMemoriesForWorkspace(ctx.workspaceId, 12)
-      .map((m) => String(m.content ?? ""))
-      .filter(Boolean);
+    // Titles go in the prompt; only the entries that match this message carry their
+    // bodies. The rest stay one tool call away instead of costing tokens every turn.
+    const memoryIndex = memoryIndexBlock(this.store, ctx.workspaceId, 40);
+    const memory = memoryBlock(
+      retrieveMemories(this.store, ctx.workspaceId, ctx.text, settings.memory.retrieve),
+    );
 
     const messages: ChatMessage[] = [
       {
@@ -207,6 +210,7 @@ export class RunEngine {
           voiceLanguage: settings.voice.replyLanguage,
           instructions: ctx.instructions,
           commands: ctx.commands,
+          memoryIndex,
           memory,
           knowledge,
         }),
@@ -373,6 +377,20 @@ export class RunEngine {
       }
 
       this.finish(ctx, "succeeded", undefined, provider.id, this.summarizeUsage(usage, messages, produced, provider));
+
+      // One small pass writes what is worth keeping. It runs after the reply is
+      // delivered and never on incognito threads; failures are silent by design.
+      if (settings.memory.autoLearn && !ctx.incognito && produced.trim().length > 0) {
+        await learnFromRun({
+          store: this.store,
+          provider,
+          workspaceId: ctx.workspaceId,
+          threadId: ctx.threadId,
+          userText: ctx.text,
+          assistantText: produced,
+          incognito: ctx.incognito,
+        }).catch(() => 0);
+      }
     } catch (error) {
       if (error instanceof Cancelled || this.cancelled.get(ctx.runId)) {
         this.finish(ctx, "cancelled", "Cancelled by the user", undefined, this.summarizeUsage(usage, messages, produced, provider));

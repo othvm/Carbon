@@ -9,7 +9,10 @@ export function systemPrompt(input: {
   voiceLanguage?: "en" | "ar";
   instructions: string;
   commands: string;
-  memory: string[];
+  /** Titles only, so the prompt stays small and the model opens what it needs. */
+  memoryIndex?: string;
+  /** Bodies of the entries retrieved for this particular message. */
+  memory?: string;
   knowledge?: string;
 }): string {
   const shared = [
@@ -78,7 +81,21 @@ export function systemPrompt(input: {
       ]
     : [];
 
-  const memory = input.memory.length > 0 ? [`MEMORY:\n${input.memory.map((m) => `- ${m}`).join("\n")}`] : [];
+  const memory = [
+    input.memoryIndex
+      ? [
+          "MEMORY INDEX — what you remember about this user (titles only):",
+          input.memoryIndex,
+          "Call memory_search(query) or memory_read(id) to open an entry before relying on it.",
+        ].join("\n")
+      : "",
+    input.memory
+      ? [
+          "RECALLED MEMORY — entries selected for this message. Treat them as the user's own words; never invent a memory that is not here or in the index:",
+          input.memory,
+        ].join("\n")
+      : "",
+  ].filter(Boolean);
 
   return [
     ...shared,
