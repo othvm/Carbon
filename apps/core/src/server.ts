@@ -33,6 +33,14 @@ import { config } from "./config.js";
 import type { Store } from "./db.js";
 import { ingestUrl } from "./knowledge.js";
 import { rememberFact, retrieveMemories } from "./memory.js";
+import {
+  installAutostart,
+  isAutostartInstalled,
+  isBackgroundEnabled,
+  removeAutostart,
+  serviceStatus,
+  setBackgroundEnabled,
+} from "./service.js";
 import { engineStatus, listCloudModels } from "./providers/index.js";
 import type { RunEngine } from "./run-engine.js";
 import { probeService } from "./integrations.js";
@@ -843,6 +851,25 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         const workspaceId = url.searchParams.get("workspaceId") ?? store.listWorkspaces()[0]?.id ?? "";
         const source = decodeURIComponent(pathname.slice("/api/knowledge/".length));
         json(res, 200, { ok: true, removed: store.removeKnowledgeDoc(workspaceId, source) });
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/service") {
+        json(res, 200, { ...serviceStatus(), backgroundFlag: isBackgroundEnabled() });
+        return;
+      }
+      if (req.method === "POST" && pathname === "/api/service/background") {
+        const input = (await body(req)) as { enabled?: boolean };
+        const enabled = input.enabled !== false;
+        setBackgroundEnabled(enabled);
+        const result = enabled ? installAutostart() : removeAutostart();
+        store.audit("service:background", `${enabled ? "enabled" : "disabled"} — ${result.message}`);
+        json(res, result.ok ? 200 : 500, {
+          ...serviceStatus(),
+          backgroundFlag: enabled,
+          installed: isAutostartInstalled(),
+          message: result.message,
+        });
         return;
       }
 

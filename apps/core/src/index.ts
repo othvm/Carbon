@@ -10,13 +10,25 @@ import { mcpManager } from "./mcp/manager.js";
 import { ensureOllama } from "./ollama-runtime.js";
 import { memorySearchText, rememberFact } from "./memory.js";
 import { RoutineScheduler } from "./routines.js";
+import { acquireLock, releaseLock } from "./service.js";
 import { createCarbonServer } from "./server.js";
 import { setMemoryBridge } from "./tools.js";
 import { TerminalManager } from "./terminal.js";
 import { ensureVoiceServer } from "./voice-server.js";
 
-const store = new Store(config.dbFile);
+// A login-started core owns the data directory; a second one exits without noise so
+// the desktop can simply adopt the running service.
+if (config.background) {
+  const lock = acquireLock();
+  if (!lock.ok) {
+    console.log(
+      JSON.stringify({ type: "already-running", pid: lock.lock.pid, port: lock.lock.port }),
+    );
+    process.exit(0);
+  }
+}
 
+const store = new Store(config.dbFile);
 // Memory tools read and write the database directly; the bridge keeps tools.ts free
 // of a Store reference and of the module cycle that would come with one.
 setMemoryBridge({
@@ -105,6 +117,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   console.log(`[carbon-core] shutting down (${signal})`);
   routines.stop();
+  releaseLock();
   terminals.closeAll();
   await channels.stopAll();
   try {

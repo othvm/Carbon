@@ -34,9 +34,12 @@ export const config = {
   host: "127.0.0.1",
   token: process.env.CARBON_TOKEN ?? "dev-token",
   version: "0.1.0",
+  // Started by the login task (or by hand with --background) instead of the app.
+  background: process.argv.includes("--background"),
 } as const;
 
 export const runtimeFile = path.join(dataDir, "runtime.json");
+export const lockFile = path.join(dataDir, "core.lock");
 
 export function writeRuntime(info: { port: number; token: string; pid: number }): void {
   writeFileSync(runtimeFile, JSON.stringify(info, null, 2), "utf8");

@@ -11,7 +11,7 @@ import {
   SegmentedControl,
   ToggleSwitch,
 } from "@carbon/ui";
-import { apiClient } from "../api";
+import { apiClient, type ServiceStatus } from "../api";
 import { BrainPanel, McpPanel, ServicesPanel } from "../components/Connections";
 import { KeyRows } from "../components/KeyRows";
 import { useApp } from "../store";
@@ -156,6 +156,53 @@ function ChannelBlock({
       </div>
       {open ? <div className="channel-body">{children}</div> : null}
     </div>
+  );
+}
+
+/** The core is its own process; this shows whether it is reachable and lets the
+ *  user keep it alive after the window closes. */
+function ServicePanel() {
+  const { t } = useI18n();
+  const setToast = useApp((s) => s.setToast);
+  const [status, setStatus] = useState<ServiceStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void apiClient.service().then(setStatus).catch(() => setStatus(null));
+  }, []);
+
+  const toggle = async (enabled: boolean): Promise<void> => {
+    setBusy(true);
+    try {
+      const next = await apiClient.setBackgroundService(enabled);
+      setStatus(next);
+      setToast(next.message ?? t(enabled ? "serviceBackgroundOn" : "serviceBackgroundOff"));
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Row label={t("serviceRunning")} detail={status ? `pid ${status.pid} · 127.0.0.1:${status.port}` : "—"}>
+        <span className={`badge ${status?.running ? "is-live" : ""}`}>
+          {status?.running ? t("serviceOnline") : t("serviceOffline")}
+        </span>
+      </Row>
+      <Row label={t("serviceBackground")} detail={t("serviceBackgroundHint")}>
+        <ToggleSwitch
+          label={t("serviceBackground")}
+          checked={status?.background ?? false}
+          onChange={(enabled) => void toggle(enabled)}
+          disabled={busy}
+        />
+      </Row>
+      <Row label={t("serviceAutostart")} detail={t("serviceAutostartHint")}>
+        <span className="badge">{status?.installed ? t("serviceInstalled") : t("serviceNotInstalled")}</span>
+      </Row>
+    </>
   );
 }
 
@@ -978,6 +1025,10 @@ export function Settings() {
               </GlassButton>
             </div>
           </ChannelBlock>
+        </Group>
+
+        <Group collapsible title={t("serviceSection")}>
+          <ServicePanel />
         </Group>
 
         <Group collapsible title={t("memorySection")}>

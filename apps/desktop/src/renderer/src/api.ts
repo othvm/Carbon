@@ -108,6 +108,18 @@ export interface ServiceView {
   hint: string;
 }
 
+export interface ServiceStatus {
+  platform: string;
+  running: boolean;
+  pid: number;
+  port: number;
+  background: boolean;
+  installed: boolean;
+  entry: string;
+  logFile: string;
+  message?: string;
+}
+
 export interface McpServerView {
   name: string;
   source: string;
@@ -177,6 +189,9 @@ export const apiClient = {
   cloudModels: (patch: unknown) =>
     api<{ models: string[] }>("/api/engine/models", { method: "POST", body: JSON.stringify(patch) }),
   settings: () => api<Settings>("/api/settings"),
+  service: () => api<ServiceStatus>("/api/service"),
+  setBackgroundService: (enabled: boolean) =>
+    api<ServiceStatus>("/api/service/background", { method: "POST", body: JSON.stringify({ enabled }) }),
   patchSettings: (patch: unknown) =>
     api<Settings>("/api/settings", { method: "PATCH", body: JSON.stringify(patch) }),
   channels: () => api<Channel[]>("/api/channels"),
