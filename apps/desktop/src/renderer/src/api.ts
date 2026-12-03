@@ -108,6 +108,16 @@ export interface ServiceView {
   hint: string;
 }
 
+export interface RemoteStatus {
+  enabled: boolean;
+  port: number;
+  passwordSet: boolean;
+  url: string;
+  lanUrl: string;
+  devices: Array<{ id: string; name: string; createdAt: string; lastSeenAt: string }>;
+  pairingExpiresAt?: number;
+}
+
 export interface ServiceStatus {
   platform: string;
   running: boolean;
@@ -190,6 +200,13 @@ export const apiClient = {
     api<{ models: string[] }>("/api/engine/models", { method: "POST", body: JSON.stringify(patch) }),
   settings: () => api<Settings>("/api/settings"),
   service: () => api<ServiceStatus>("/api/service"),
+  remote: () => api<RemoteStatus>("/api/remote"),
+  setRemotePassword: (password: string) =>
+    api<RemoteStatus>("/api/remote/password", { method: "POST", body: JSON.stringify({ password }) }),
+  createPairing: () =>
+    api<{ url: string; token: string; expiresAt: number }>("/api/remote/pairing", { method: "POST" }),
+  revokeDevices: () =>
+    api<{ ok: boolean; revoked: number }>("/api/remote/devices", { method: "DELETE" }),
   setBackgroundService: (enabled: boolean) =>
     api<ServiceStatus>("/api/service/background", { method: "POST", body: JSON.stringify({ enabled }) }),
   patchSettings: (patch: unknown) =>

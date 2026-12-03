@@ -34,6 +34,14 @@ import type { Store } from "./db.js";
 import { ingestUrl } from "./knowledge.js";
 import { rememberFact, retrieveMemories } from "./memory.js";
 import {
+  applyRemoteServer,
+  createPairing,
+  remoteStatus,
+  revokeDevice,
+  revokeDevices,
+  setRemotePassword,
+} from "./remote.js";
+import {
   installAutostart,
   isAutostartInstalled,
   isBackgroundEnabled,
@@ -495,7 +503,38 @@ export function createCarbonServer(deps: Deps): ReturnType<typeof createServer> 
         return;
       }
       if (pathname === "/api/settings" && req.method === "PATCH") {
-        json(res, 200, store.patchSettings(await body(req)));
+        const settings = store.patchSettings(await body(req));
+        // Turning remote control on or off moves the LAN listener with it.
+        applyRemoteServer(store, engine);
+        json(res, 200, settings);
+        return;
+      }
+
+      /* ------------------------- remote control ------------------------- */
+      if (pathname === "/api/remote" && req.method === "GET") {
+        json(res, 200, remoteStatus());
+        return;
+      }
+      if (pathname === "/api/remote/password" && req.method === "POST") {
+        const input = (await body(req)) as { password?: string };
+        setRemotePassword(String(input.password ?? ""));
+        store.audit("remote:password", input.password ? "set" : "cleared");
+        json(res, 200, remoteStatus());
+        return;
+      }
+      if (pathname === "/api/remote/pairing" && req.method === "POST") {
+        const pairing = createPairing();
+        store.audit("remote:pairing", "created");
+        json(res, 200, pairing);
+        return;
+      }
+      if (pathname === "/api/remote/devices" && req.method === "DELETE") {
+        json(res, 200, { ok: true, revoked: revokeDevices() });
+        return;
+      }
+      const remoteDeviceMatch = pathname.match(/^\/api\/remote\/devices\/([^/]+)$/);
+      if (remoteDeviceMatch && req.method === "DELETE") {
+        json(res, 200, { ok: revokeDevice(decodeURIComponent(remoteDeviceMatch[1]!)) });
         return;
       }
 

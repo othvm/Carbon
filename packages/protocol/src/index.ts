@@ -400,6 +400,8 @@ const voiceDefaults = {
 
 const channelDefaults = { defaultWorkspaceId: "" };
 
+const remoteDefaults = { enabled: false, port: 4320 };
+
 const memoryDefaults = {
   // Carbon writes facts by itself after a run; off leaves only explicit writes.
   autoLearn: true,
@@ -482,6 +484,13 @@ export const SettingsSchema = z.object({
       retrieve: z.number().min(0).max(12).default(5),
     })
     .default(memoryDefaults),
+  remote: z
+    .object({
+      // The LAN listener only runs while this is on; loopback stays local always.
+      enabled: z.boolean().default(false),
+      port: z.number().int().min(1024).max(65535).default(4320),
+    })
+    .default(remoteDefaults),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

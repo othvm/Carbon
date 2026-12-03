@@ -1169,3 +1169,26 @@ html[dir="rtl"] .group.is-closed .group-chevron {
 .key-row .icon-button:disabled {
   opacity: 0.3;
 }
+
+.remote-pair {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+  margin: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.remote-pair img {
+  border-radius: 10px;
+  background: #fff;
+  flex: 0 0 auto;
+}
+
+.remote-pair code {
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--muted);
+}

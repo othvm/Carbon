@@ -11,7 +11,8 @@ import {
   SegmentedControl,
   ToggleSwitch,
 } from "@carbon/ui";
-import { apiClient, type ServiceStatus } from "../api";
+import QRCode from "qrcode";
+import { apiClient, type RemoteStatus, type ServiceStatus } from "../api";
 import { BrainPanel, McpPanel, ServicesPanel } from "../components/Connections";
 import { KeyRows } from "../components/KeyRows";
 import { useApp } from "../store";
@@ -156,6 +157,127 @@ function ChannelBlock({
       </div>
       {open ? <div className="channel-body">{children}</div> : null}
     </div>
+  );
+}
+
+/** Remote control pairs a phone over the local network. The password is verified
+ *  by the core and the device secret is only ever stored as a hash there. */
+function RemotePanel() {
+  const { t } = useI18n();
+  const settings = useApp((s) => s.settings);
+  const patchSettings = useApp((s) => s.patchSettings);
+  const setToast = useApp((s) => s.setToast);
+  const [status, setStatus] = useState<RemoteStatus | null>(null);
+  const [password, setPassword] = useState("");
+  const [qr, setQr] = useState("");
+  const [pairUrl, setPairUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = (): void => {
+    void apiClient.remote().then(setStatus).catch(() => setStatus(null));
+  };
+
+  useEffect(load, []);
+
+  const savePassword = async (): Promise<void> => {
+    const value = password.trim();
+    if (!value || busy) return;
+    setBusy(true);
+    try {
+      setStatus(await apiClient.setRemotePassword(value));
+      setPassword("");
+      setToast(t("remotePasswordSaved"));
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const showQr = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const pairing = await apiClient.createPairing();
+      setPairUrl(pairing.url);
+      setQr(await QRCode.toDataURL(pairing.url, { margin: 1, width: 240, color: { dark: "#08111a", light: "#ffffff" } }));
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (): Promise<void> => {
+    try {
+      const result = await apiClient.revokeDevices();
+      load();
+      setToast(`${t("remoteRevoked")} (${result.revoked})`);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  return (
+    <>
+      <Row label={t("remoteEnable")} detail={t("remoteEnableHint")}>
+        <ToggleSwitch
+          label={t("remoteEnable")}
+          checked={settings?.remote.enabled ?? false}
+          onChange={async (enabled) => {
+            await patchSettings({ remote: { enabled } });
+            load();
+          }}
+        />
+      </Row>
+      <Row label={t("remoteAddress")} detail={status?.url ?? "—"}>
+        <span className={`badge ${status?.enabled ? "is-live" : ""}`}>
+          {status?.enabled ? t("serviceOnline") : t("serviceOffline")}
+        </span>
+      </Row>
+      <div className="field">
+        <label>{t("remotePassword")}</label>
+        <div className="project-memory-add">
+          <input
+            className="text-input"
+            type="password"
+            value={password}
+            placeholder={status?.passwordSet ? t("remotePasswordSet") : t("remotePasswordPlaceholder")}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <GlassButton onClick={() => void savePassword()} disabled={busy || !password.trim()}>
+            {t("save")}
+          </GlassButton>
+        </div>
+      </div>
+      <div className="form-actions">
+        <GlassButton variant="primary" onClick={() => void showQr()} disabled={busy || !status?.passwordSet}>
+          {t("remoteShowQr")}
+        </GlassButton>
+        <GlassButton onClick={() => void revoke()} disabled={busy || (status?.devices.length ?? 0) === 0}>
+          {t("remoteRevoke")}
+        </GlassButton>
+      </div>
+      {qr ? (
+        <div className="remote-pair">
+          <img src={qr} alt={t("remoteQrAlt")} width={220} height={220} />
+          <div>
+            <p className="hint">{t("remoteQrHint")}</p>
+            <code dir="ltr">{pairUrl}</code>
+          </div>
+        </div>
+      ) : null}
+      {status && status.devices.length > 0 ? (
+        <div className="field">
+          <label>{t("remoteDevices")}</label>
+          {status.devices.map((device) => (
+            <p key={device.id} className="hint">
+              {device.name} · {device.lastSeenAt.slice(0, 16).replace("T", " ")}
+            </p>
+          ))}
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -1025,6 +1147,10 @@ export function Settings() {
               </GlassButton>
             </div>
           </ChannelBlock>
+        </Group>
+
+        <Group collapsible title={t("remoteSection")}>
+          <RemotePanel />
         </Group>
 
         <Group collapsible title={t("serviceSection")}>

@@ -10,6 +10,7 @@ import { mcpManager } from "./mcp/manager.js";
 import { ensureOllama } from "./ollama-runtime.js";
 import { memorySearchText, rememberFact } from "./memory.js";
 import { RoutineScheduler } from "./routines.js";
+import { applyRemoteServer, stopRemoteServer } from "./remote.js";
 import { acquireLock, releaseLock } from "./service.js";
 import { createCarbonServer } from "./server.js";
 import { setMemoryBridge } from "./tools.js";
@@ -91,6 +92,8 @@ server.listen(config.port, config.host, () => {
 
 routines.start();
 void channels.startAll();
+// The phone listener is a separate server, on only while the setting is on.
+applyRemoteServer(store, engine);
 const settings = store.getSettings();
 // Kokoro/Whisper: reuse the running local server or start it in the background,
 // on the devices the user picked (CPU by default).
@@ -117,6 +120,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   console.log(`[carbon-core] shutting down (${signal})`);
   routines.stop();
+  stopRemoteServer();
   releaseLock();
   terminals.closeAll();
   await channels.stopAll();
